@@ -1,0 +1,1232 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prime numbers: a 3D tour</title>
+<style>
+  :root { --bg:#0b1020; --panel:#121a30; --ink:#e8ecf6; --dim:#9aa6c4; --gold:#ffd166; --cyan:#5ad1e6; --line:#263255; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--ink);
+    font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; overflow:hidden; }
+  #app { display:flex; height:100%; }
+  #panel { width:410px; flex:none; background:var(--panel); border-right:1px solid var(--line);
+    display:flex; flex-direction:column; }
+  #text { flex:1; overflow-y:auto; padding:22px 24px 8px; }
+  #text h1 { font-size:21px; line-height:1.25; margin:0 0 12px; }
+  #text .kicker { color:var(--gold); font-size:11.5px; letter-spacing:.1em; text-transform:uppercase; margin-bottom:8px; }
+  #text p { margin:0 0 12px; }
+  #text ul { margin:0 0 12px; padding-left:20px; }
+  #text li { margin-bottom:7px; }
+  #text b.g { color:var(--gold); } #text b.c { color:var(--cyan); }
+  .claim { border-left:3px solid var(--gold); background:#1b2340; padding:10px 14px; border-radius:0 8px 8px 0; margin:0 0 12px; }
+  .legend { display:flex; gap:12px; align-items:center; color:var(--dim); font-size:13px; margin:0 0 12px; }
+  .wheel { width:44px; height:44px; flex:none; border-radius:50%;
+    background: conic-gradient(from 90deg, #f00, #f0f, #00f, #0ff, #0f0, #ff0, #f00); }
+  .sw { display:inline-block; width:18px; height:3px; vertical-align:middle; margin-right:6px; border-radius:2px; }
+  #controls { padding:4px 24px 12px; }
+  .ctl { display:none; border-top:1px solid var(--line); padding-top:12px; }
+  .ctl.on { display:block; }
+  .ctl label { display:flex; justify-content:space-between; font-size:13px; color:var(--dim); margin-top:6px; }
+  .ctl label b { color:var(--ink); font-variant-numeric: tabular-nums; }
+  .ctl input[type=range] { width:100%; accent-color:var(--gold); }
+  .row { display:flex; gap:8px; margin-top:8px; flex-wrap:wrap; }
+  button { font:inherit; color:var(--ink); background:#1f2a4d; border:1px solid #34437a; border-radius:7px;
+    padding:7px 12px; cursor:pointer; }
+  button:hover { background:#2a3866; } button:disabled { opacity:.35; cursor:default; }
+  .chips { display:flex; flex-wrap:wrap; gap:4px; margin-top:6px; }
+  .chips button { padding:1px 0; width:30px; font-size:12px; border-radius:5px; background:transparent; }
+  .chips button.ok { border-color:#4fd18b; color:#4fd18b; } .chips button.no { border-color:#7a3344; color:#ff7a90; }
+  .chips button.cur { background:#2a3866; color:#fff; }
+  .readout { font-family: ui-monospace, Menlo, monospace; font-size:12.5px; background:#0d1428; border-radius:7px;
+    padding:8px 10px; margin-top:10px; white-space:pre; color:#cfd8f2; }
+  #nav { display:flex; align-items:center; gap:10px; padding:12px 24px 16px; border-top:1px solid var(--line); }
+  #dots { flex:1; display:flex; gap:5px; justify-content:center; }
+  #dots span { width:9px; height:9px; border-radius:50%; background:#34437a; cursor:pointer; }
+  #dots span.on { background:var(--gold); }
+  #stage { flex:1; position:relative; min-width:0; }
+  #stage canvas { display:block; }
+  #labels { position:absolute; inset:0; pointer-events:none; overflow:hidden; }
+  .lbl { color:#c9d3ee; font-size:11.5px; text-shadow:0 0 4px #000, 0 0 2px #000; white-space:nowrap; }
+  .lbl.gold { color:var(--gold); font-weight:600; } .lbl.cyan { color:var(--cyan); font-weight:600; }
+  .lbl.ink { color:#1a1300; font-weight:700; text-shadow:none; } .lbl.red { color:#ff7a90; font-weight:600; }
+  .lbl.green { color:#4fd18b; font-weight:600; }
+  .lbl.huge { font-size:24px; font-weight:700; color:#fff; } .lbl.huge.ink { color:#10131f; text-shadow:none; }
+  .pills { display:flex; gap:6px; margin:0 0 12px; flex-wrap:wrap; }
+  .pills button { padding:2px 9px; font-size:12px; border-radius:20px; color:var(--dim); background:transparent; }
+  .pills button.on { background:var(--gold); border-color:var(--gold); color:#1a1300; font-weight:600; }
+  .lbl.big { font-size:13px; color:#fff; } .lbl.dim { color:#7f8bb0; font-size:11px; }
+  #hint { position:absolute; right:14px; bottom:10px; color:#6f7ba0; font-size:12px; pointer-events:none; }
+  #loading { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; text-align:center;
+    color:var(--dim); background:var(--bg); z-index:5; padding:30px; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="app">
+  <aside id="panel">
+    <div id="text"></div>
+    <div id="controls">
+      <div class="ctl" id="ctl-reveal"><div class="row"><button id="btn-reveal">Replay the extension</button></div></div>
+      <div class="ctl" id="ctl-fly"><div class="row"><button id="btn-fly">Fly along the line</button><button id="btn-top">Look straight down</button></div></div>
+      <div class="ctl" id="ctl-walk">
+        <label>Real part σ of the path <b id="sig-val">0.50</b></label>
+        <input type="range" id="sig" min="0.25" max="0.75" step="0.01" value="0.5">
+        <label>Height t along the path <b id="t-val">0.0</b></label>
+        <input type="range" id="tt" min="0" max="52" step="0.01" value="0">
+        <div class="row">
+          <button id="btn-play">Pause</button>
+          <button id="btn-axis">Look down the axis</button>
+          <button id="btn-side">Side view</button>
+          <button id="btn-half">Back to σ = ½</button>
+        </div>
+        <div class="readout" id="walk-out"></div>
+      </div>
+      <div class="ctl" id="ctl-pebbles">
+        <label>Number of pebbles <b id="peb-n-val">12</b></label>
+        <input type="range" id="peb-n" min="2" max="36" step="1" value="12">
+        <label>Pebbles in each row <b id="peb-k-val">4</b></label>
+        <input type="range" id="peb-k" min="1" max="12" step="1" value="4">
+        <label>Every row length, tested: <span><b style="color:#4fd18b">green</b> fits, <b style="color:#ff7a90">red</b> leaves some over</span></label>
+        <div class="chips" id="peb-chips"></div>
+        <div class="readout" id="peb-out"></div>
+      </div>
+      <div class="ctl" id="ctl-goldbach">
+        <label>Even number <b id="gb-val">28</b></label>
+        <input type="range" id="gb-n" min="4" max="100" step="2" value="28">
+      </div>
+      <div class="ctl" id="ctl-point">
+        <label>Ordinary part (left and right) <b id="pt-re-val">2.00</b></label>
+        <input type="range" id="pt-re" min="1.1" max="4" step="0.05" value="2">
+        <label>Second part (forward and back) <b id="pt-im-val">10.00</b></label>
+        <input type="range" id="pt-im" min="0" max="50" step="0.25" value="10">
+        <div class="readout" id="pt-out"></div>
+        <div class="legend" id="pt-dir" style="margin:8px 0 0">direction of answer <span id="pt-sw" style="width:38px;height:16px;border-radius:4px;display:inline-block"></span></div>
+      </div>
+      <div class="ctl" id="ctl-factor">
+        <label>Number to take apart <b id="f-val">60</b></label>
+        <input type="range" id="f-in" min="2" max="360" step="1" value="60">
+      </div>
+      <div class="ctl" id="ctl-sieve">
+        <div class="row"><button id="btn-sieve-next">Next step</button><button id="btn-sieve-reset">Start over</button></div>
+        <div class="readout" id="sieve-out"></div>
+      </div>
+      <div class="ctl" id="ctl-sum">
+        <label>Input number <b id="s-val">2.00</b></label>
+        <input type="range" id="s-in" min="1" max="4" step="0.05" value="2">
+        <div class="readout" id="sum-out"></div>
+      </div>
+      <div class="ctl" id="ctl-rogue">
+        <label>Left-right position of the zero <b id="beta-val">0.70</b></label>
+        <input type="range" id="beta" min="0.5" max="0.9" step="0.01" value="0.7">
+      </div>
+      <div class="ctl" id="ctl-primes">
+        <label>Zeros used <b id="n-val">0</b></label>
+        <input type="range" id="nz" min="0" max="100" step="1" value="0">
+        <div class="row"><button id="btn-add">Add zeros one by one</button><button id="btn-zero">Reset</button></div>
+      </div>
+    </div>
+    <div id="nav">
+      <button id="prev">← Back</button>
+      <div id="dots"></div>
+      <button id="next">Next →</button>
+    </div>
+  </aside>
+  <main id="stage">
+    <div id="labels"></div>
+    <div id="hint">drag to orbit · scroll to zoom · right-drag to pan · ← → to change chapter</div>
+    <div id="loading">Loading three.js…<br>(fetched from a CDN, so this needs an internet connection)</div>
+  </main>
+</div>
+
+<script src="zeta.js"></script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+import { Line2 } from 'three/addons/lines/Line2.js';
+import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
+import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
+
+const $ = (id) => document.getElementById(id);
+const stageEl = $('stage');
+$('loading').innerHTML = 'Computing ζ(s) at 188,000 points…';
+
+// ---------------------------------------------------------------- renderer
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.localClippingEnabled = true;
+renderer.setClearColor(0x0b1020);
+stageEl.prepend(renderer.domElement);
+const labelRenderer = new CSS2DRenderer({ element: $('labels') });
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 400);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+scene.add(new THREE.HemisphereLight(0xffffff, 0x2a3350, 1.25));
+const sun = new THREE.DirectionalLight(0xffffff, 1.7);
+sun.position.set(8, 14, 10);
+scene.add(sun);
+
+const lineMats = [];
+function fatLine(flat, color, width, opts = {}) {
+  const g = new LineGeometry();
+  g.setPositions(flat);
+  if (opts.colors) g.setColors(opts.colors);
+  const m = new LineMaterial({ color, linewidth: width, vertexColors: !!opts.colors,
+    transparent: opts.opacity !== undefined, opacity: opts.opacity ?? 1 });
+  lineMats.push(m);
+  return new Line2(g, m);
+}
+function thinLine(flat, color, opacity = 1) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(flat, 3));
+  return new THREE.Line(g, new THREE.LineBasicMaterial({ color, transparent: opacity < 1, opacity }));
+}
+function label(html, cls, x, y, z) {
+  const d = document.createElement('div');
+  d.className = 'lbl ' + (cls || '');
+  d.innerHTML = html;
+  const o = new CSS2DObject(d);
+  o.position.set(x, y, z);
+  return o;
+}
+function dot(r, color, x, y, z) {
+  const m = new THREE.Mesh(new THREE.SphereGeometry(r, 20, 14),
+    new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.9 }));
+  m.position.set(x, y, z);
+  return m;
+}
+
+function resize() {
+  const w = stageEl.clientWidth, h = stageEl.clientHeight;
+  renderer.setSize(w, h);
+  labelRenderer.setSize(w, h);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  for (const m of lineMats) m.resolution.set(w, h);
+}
+addEventListener('resize', resize);
+
+// ---------------------------------------------------------------- camera moves
+let tween = null;
+function flyTo(pos, tgt, seconds = 1.8, linear = false) {
+  tween = { p0: camera.position.clone(), t0: controls.target.clone(),
+    p1: new THREE.Vector3(...pos), t1: new THREE.Vector3(...tgt),
+    start: performance.now(), dur: seconds * 1000, linear };
+}
+controls.addEventListener('start', () => { tween = null; });
+
+const ZEROS = Zeta.findZeros(100);          // heights of the first 100 nontrivial zeros
+const heightOf = (m) => Math.min(4, 1.1 * Math.asinh(Math.sqrt(m)));
+
+// ================================================================ STAGE A: the landscape of |zeta|
+// world x = Re(s), world z = -Im(s), world y = compressed |zeta(s)|
+const stageA = new THREE.Group();
+scene.add(stageA);
+const RE0 = -4.5, RE1 = 4, IM0 = -3, IM1 = 52, STEP = 0.05;
+const NX = Math.round((RE1 - RE0) / STEP) + 1, NZ = Math.round((IM1 - IM0) / STEP) + 1;
+const clipPlane = new THREE.Plane(new THREE.Vector3(1, 0, 0), -1);   // keeps x >= -constant
+const HEIGHTS = new Float32Array(NX * NZ);
+const critical = new THREE.Group(), trivial = new THREE.Group();
+let poleLabel;
+
+function buildLandscape() {
+  const pos = new Float32Array(NX * NZ * 3), col = new Float32Array(NX * NZ * 3);
+  const c = new THREE.Color();
+  for (let j = 0, p = 0; j < NZ; j++) {
+    const im = IM0 + j * STEP;
+    for (let i = 0; i < NX; i++, p++) {
+      const re = RE0 + i * STEP;
+      const [zr, zi] = Zeta.zeta(re, im);
+      let mod = Math.hypot(zr, zi);
+      if (!isFinite(mod)) mod = 1e9;
+      const h = heightOf(mod);
+      HEIGHTS[p] = h;
+      pos[3 * p] = re; pos[3 * p + 1] = h; pos[3 * p + 2] = -im;
+      let hue = Math.atan2(zi, zr) / (2 * Math.PI);
+      if (!(hue === hue)) hue = 0;
+      c.setHSL((hue + 1) % 1, 0.72, 0.56);
+      // darker grid lines at integer Re and every 5 units of Im
+      const onGrid = (i % 20 === 10) || ((j - 60) % 100 === 0);
+      const k = onGrid ? 0.5 : 1;
+      col[3 * p] = c.r * k; col[3 * p + 1] = c.g * k; col[3 * p + 2] = c.b * k;
+    }
+  }
+  const idx = new Uint32Array((NX - 1) * (NZ - 1) * 6);
+  for (let j = 0, q = 0; j < NZ - 1; j++) for (let i = 0; i < NX - 1; i++) {
+    const a = j * NX + i, b = a + 1, d = a + NX, e = d + 1;
+    idx[q++] = a; idx[q++] = b; idx[q++] = d; idx[q++] = b; idx[q++] = e; idx[q++] = d;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  g.setIndex(new THREE.BufferAttribute(idx, 1));
+  g.computeVertexNormals();
+  stageA.add(new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55,
+    metalness: 0.05, side: THREE.DoubleSide, clippingPlanes: [clipPlane] })));
+
+  // floor: the complex plane of inputs s
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(RE1 - RE0, IM1 - IM0),
+    new THREE.MeshBasicMaterial({ color: 0x0f1730 }));
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.set((RE0 + RE1) / 2, -0.02, -(IM0 + IM1) / 2);
+  stageA.add(floor);
+  const grid = [];
+  for (let r = Math.ceil(RE0); r <= RE1; r++) grid.push(r, 0, -IM0, r, 0, -IM1);
+  for (let m = 0; m <= IM1; m += 5) grid.push(RE0, 0, -m, RE1, 0, -m);
+  const gg = new THREE.BufferGeometry();
+  gg.setAttribute('position', new THREE.Float32BufferAttribute(grid, 3));
+  stageA.add(new THREE.LineSegments(gg, new THREE.LineBasicMaterial({ color: 0x2c3a68 })));
+  stageA.add(fatLine([1, 0.005, -IM0, 1, 0.005, -IM1], 0x8fa0d8, 2, { opacity: 0.8 }));
+
+  for (let r = -4; r <= 4; r++) stageA.add(label(String(r).replace('-', '−'), 'dim', r, 0, -IM0 + 0.5));
+  stageA.add(label('Re(s) →', '', 2.6, 0, -IM0 + 1.3));
+  for (let m = 0; m <= 50; m += 10) stageA.add(label(m + 'i', 'dim', RE1 + 0.5, 0, -m));
+  stageA.add(label('Im(s)', '', RE1 + 1.4, 0, -25));
+  stageA.add(label('Re(s) = 1', 'dim', 1, 0, -IM0 + 1.3));
+
+  poleLabel = label('pole at s = 1', 'big', 1, 4.3, 0);
+  stageA.add(poleLabel);
+
+  // trivial zeros
+  for (const x of [-2, -4]) {
+    trivial.add(dot(0.11, 0x5ad1e6, x, 0.02, 0));
+    trivial.add(thinLine([x, 0, 0, x, 1.5, 0], 0x5ad1e6, 0.7));
+    trivial.add(label('zero at ' + String(x).replace('-', '−'), 'cyan', x, 1.7, 0));
+  }
+  stageA.add(trivial);
+
+  // critical strip, critical line and the nontrivial zeros
+  const drape = (re, lift) => {
+    const i = Math.round((re - RE0) / STEP), out = [];
+    for (let j = 0; j < NZ; j++) out.push(re, HEIGHTS[j * NX + i] + lift, -(IM0 + j * STEP));
+    return out;
+  };
+  critical.add(fatLine(drape(0.5, 0.03), 0xffffff, 3));
+  critical.add(fatLine(drape(0, 0.03), 0xffffff, 1.5, { opacity: 0.45 }));
+  critical.add(fatLine(drape(1, 0.03), 0xffffff, 1.5, { opacity: 0.45 }));
+  for (const x of [0, 1]) {
+    const wall = new THREE.Mesh(new THREE.PlaneGeometry(IM1 - IM0, 3.2),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.06,
+        side: THREE.DoubleSide, depthWrite: false }));
+    wall.rotation.y = Math.PI / 2;
+    wall.position.set(x, 1.6, -(IM0 + IM1) / 2);
+    critical.add(wall);
+  }
+  for (const gm of ZEROS.filter((z) => z < IM1)) {
+    critical.add(dot(0.1, 0xffd166, 0.5, 0.03, -gm));
+    critical.add(thinLine([0.5, 0, -gm, 0.5, 2.6, -gm], 0xffd166, 0.8));
+    critical.add(label('½ + ' + gm.toFixed(2) + 'i', 'gold', 0.5, 2.8, -gm));
+  }
+  critical.add(label('critical line Re(s) = ½', 'big', 0.5, 0.2, -IM0 + 0.4));
+  stageA.add(critical);
+}
+
+// ================================================================ STAGE B: walking up a vertical line
+// world x = t (scaled), world y = Im zeta, world z = Re zeta. The x-axis itself is "zeta = 0".
+const stageB = new THREE.Group();
+scene.add(stageB);
+const TB = 52, SB = 1.6, xOfT = (t) => (t - TB / 2) * 0.5;
+let walkCurve = null, walkSigma = 0.5, walkT = 0, walkPlaying = true, walkMin = 0;
+const probe = new THREE.Group();
+let needle, probeDot;
+
+function buildWalk() {
+  stageB.add(fatLine([xOfT(0), 0, 0, xOfT(TB), 0, 0], 0xffffff, 2.5));
+  stageB.add(label('output = 0', 'big', xOfT(TB) + 1.3, 0, 0));
+  stageB.add(label('t = 0', 'dim', xOfT(0), -0.5, 0));
+  for (let t = 10; t <= 50; t += 10) {
+    stageB.add(thinLine([xOfT(t), -0.15, 0, xOfT(t), 0.15, 0], 0xffffff, 0.6));
+    stageB.add(label('t = ' + t, 'dim', xOfT(t), -0.5, 0));
+  }
+  for (const gm of ZEROS.filter((z) => z < TB)) {
+    stageB.add(dot(0.1, 0xffd166, xOfT(gm), 0, 0));
+    stageB.add(label(gm.toFixed(2), 'gold', xOfT(gm), 0.45, 0));
+  }
+  // the moving slice: a copy of the complex plane of outputs
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(6, 64),
+    new THREE.MeshBasicMaterial({ color: 0x9fb4ff, transparent: true, opacity: 0.07,
+      side: THREE.DoubleSide, depthWrite: false }));
+  disc.rotation.y = Math.PI / 2;
+  probe.add(disc);
+  const ring = [];
+  for (let k = 0; k <= 96; k++) { const a = (k / 96) * 2 * Math.PI; ring.push(0, 6 * Math.sin(a), 6 * Math.cos(a)); }
+  probe.add(thinLine(ring, 0x9fb4ff, 0.5));
+  probe.add(thinLine([0, 0, -6, 0, 0, 6], 0x9fb4ff, 0.45));
+  probe.add(thinLine([0, -6, 0, 0, 6, 0], 0x9fb4ff, 0.45));
+  probe.add(label('Re ζ', 'dim', 0, 0, 6.4));
+  probe.add(label('Im ζ', 'dim', 0, 6.4, 0));
+  needle = fatLine([0, 0, 0, 0, 1, 0], 0xff7a90, 3);
+  probe.add(needle);
+  probeDot = dot(0.13, 0xff7a90, 0, 0, 0);
+  probe.add(probeDot);
+  stageB.add(probe);
+  rebuildWalkCurve();
+}
+function rebuildWalkCurve() {
+  const N = 2600, pts = [], cols = [];
+  const near = new THREE.Color(0xfff3c4), far = new THREE.Color(0x3b7bff), c = new THREE.Color();
+  walkMin = Infinity;
+  for (let k = 0; k <= N; k++) {
+    const t = (k / N) * TB;
+    const [re, im] = Zeta.zeta(walkSigma, t);
+    const mod = Math.hypot(re, im);
+    if (t > 5) walkMin = Math.min(walkMin, mod);
+    pts.push(xOfT(t), im * SB, re * SB);
+    c.lerpColors(near, far, Math.min(1, mod / 2.2));
+    cols.push(c.r, c.g, c.b);
+  }
+  if (walkCurve) { stageB.remove(walkCurve); walkCurve.geometry.dispose(); }
+  const g = new LineGeometry();
+  g.setPositions(pts); g.setColors(cols);
+  if (!rebuildWalkCurve.mat) {
+    rebuildWalkCurve.mat = new LineMaterial({ linewidth: 3, vertexColors: true });
+    lineMats.push(rebuildWalkCurve.mat);
+    rebuildWalkCurve.mat.resolution.set(stageEl.clientWidth, stageEl.clientHeight);
+  }
+  walkCurve = new Line2(g, rebuildWalkCurve.mat);
+  stageB.add(walkCurve);
+  updateProbe();
+}
+function updateProbe() {
+  const [re, im] = Zeta.zeta(walkSigma, walkT);
+  probe.position.x = xOfT(walkT);
+  probeDot.position.set(0, im * SB, re * SB);
+  needle.geometry.setPositions([0, 0, 0, 0, im * SB, re * SB]);
+  $('sig-val').textContent = walkSigma.toFixed(2);
+  $('t-val').textContent = walkT.toFixed(1);
+  const sgn = im < 0 ? '−' : '+';
+  const verdict = walkSigma === 0.5
+    ? 'on the critical line: the curve passes\nexactly through 0, ten times by t = 52'
+    : 'off the line: the curve never reaches 0\nclosest approach  |ζ| ≈ ' + walkMin.toFixed(3);
+  $('walk-out').textContent =
+    's    = ' + walkSigma.toFixed(2) + ' + ' + walkT.toFixed(2) + 'i\n' +
+    'ζ(s) = ' + (re < 0 ? '−' : ' ') + Math.abs(re).toFixed(3) + ' ' + sgn + ' ' + Math.abs(im).toFixed(3) + 'i\n' +
+    '|ζ(s)| = ' + Math.hypot(re, im).toFixed(3) + '\n\n' + verdict;
+}
+
+// ================================================================ STAGE C: primes built out of zeros
+const stageC = new THREE.Group();
+scene.add(stageC);
+const XMAX = 50, NS = 1500, X0 = 1.5;
+const cx = (x) => x * 0.4 - 10, cy = (v) => v * 0.22;
+const WAVES = [];            // WAVES[k][j] = contribution of the k-th pair of zeros at sample j
+const NWAVE_SHOWN = 30, WAVE_GAIN = 4;
+let approxLine, nZeros = 0, addPlaying = false, addClock = 0;
+const waveLines = [];
+
+function buildPrimes() {
+  const xs = new Float64Array(NS);
+  for (let j = 0; j < NS; j++) xs[j] = X0 + (j / (NS - 1)) * (XMAX - X0);
+  for (const gm of ZEROS) {
+    const w = new Float32Array(NS);
+    for (let j = 0; j < NS; j++) {
+      const x = xs[j], L = Math.log(x);
+      w[j] = -2 * Math.sqrt(x) * (0.5 * Math.cos(gm * L) + gm * Math.sin(gm * L)) / (0.25 + gm * gm);
+    }
+    WAVES.push(w);
+  }
+  buildPrimes.xs = xs;
+
+  // the true staircase psi(x): step up by ln p at every prime power p^k
+  const stair = [cx(0), 0, 0];
+  let psi = 0;
+  for (let m = 2; m <= XMAX; m++) {
+    let p = 0;
+    for (let q = 2; q <= m; q++) if (m % q === 0) { p = q; break; }
+    let r = m; while (r % p === 0) r /= p;
+    if (r !== 1) continue;                      // not a prime power
+    stair.push(cx(m), cy(psi), 0);
+    psi += Math.log(p);
+    stair.push(cx(m), cy(psi), 0);
+    if (p === m) stageC.add(label(String(m), 'cyan', cx(m), -0.45, 0));
+  }
+  stair.push(cx(XMAX), cy(psi), 0);
+  stageC.add(fatLine(stair, 0x5ad1e6, 2.5));
+  stageC.add(thinLine([cx(0), 0, 0, cx(XMAX), 0, 0], 0x8fa0d8, 0.8));
+  stageC.add(thinLine([cx(0), 0, 0, cx(0), cy(XMAX), 0], 0x8fa0d8, 0.8));
+  stageC.add(thinLine([cx(0), 0, 0, cx(XMAX), cy(XMAX), 0], 0x8fa0d8, 0.45));
+  stageC.add(label('y = x', 'dim', cx(XMAX) + 0.8, cy(XMAX), 0));
+  stageC.add(label('primes →', 'dim', cx(XMAX) + 1.2, -0.45, 0));
+  stageC.add(label('one wave per zero (magnified ×' + WAVE_GAIN + ')', 'dim', cx(XMAX) + 0.3, 0.6, -8));
+
+  for (let k = 0; k < NWAVE_SHOWN; k++) {
+    const z = -1.2 - k * 0.5, pts = [];
+    for (let j = 0; j < NS; j += 2) pts.push(cx(xs[j]), cy(WAVES[k][j]) * WAVE_GAIN, z);
+    const l = thinLine(pts, 0xffffff, 1);
+    l.material.transparent = true;
+    waveLines.push(l);
+    stageC.add(l);
+  }
+  approxLine = fatLine(new Array(NS * 3).fill(0), 0xffd166, 2.5);
+  stageC.add(approxLine);
+  setZeros(0);
+}
+function setZeros(n) {
+  nZeros = n;
+  const xs = buildPrimes.xs, pts = new Float32Array(NS * 3);
+  for (let j = 0; j < NS; j++) {
+    const x = xs[j];
+    let v = x - Math.log(2 * Math.PI) - 0.5 * Math.log(1 - 1 / (x * x));
+    for (let k = 0; k < n; k++) v += WAVES[k][j];
+    pts[3 * j] = cx(x); pts[3 * j + 1] = cy(v); pts[3 * j + 2] = 0.02;
+  }
+  approxLine.geometry.setPositions(pts);
+  waveLines.forEach((l, k) => {
+    const on = k < n;
+    l.material.color.setHSL(0.12 + 0.35 * (k / NWAVE_SHOWN), on ? 0.9 : 0.15, on ? 0.62 : 0.5);
+    l.material.opacity = on ? 0.95 : 0.22;
+  });
+  $('nz').value = n;
+  $('n-val').textContent = n === 0 ? 'none' : n + (n === 1 ? ' pair' : ' pairs');
+}
+
+// ================================================================ STAGE D: the first hundred numbers
+const stageD = new THREE.Group();
+scene.add(stageD);
+const isPrime = (n) => { if (n < 2) return false; for (let q = 2; q * q <= n; q++) if (n % q === 0) return false; return true; };
+const gridBoxes = [];
+const SIEVE = [2, 3, 5, 7], SIEVE_TINT = [0x2f4f9a, 0x2f7d5a, 0x6d44a0, 0x9a5536];
+let sieveStep = 0, gridMode = 'primes';
+function buildGrid() {
+  const geo = new THREE.BoxGeometry(1.25, 1.0, 1);
+  for (let n = 1; n <= 100; n++) {
+    const col = (n - 1) % 10, row = Math.floor((n - 1) / 10);
+    const x = (col - 4.5) * 1.45, y = (4.5 - row) * 1.2;
+    const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ roughness: 0.5 }));
+    mesh.position.set(x, y, 0);
+    const lbl = label(String(n), 'dim', x, y, 0);
+    stageD.add(mesh, lbl);
+    gridBoxes.push({ n, mesh, lbl });
+  }
+  setGrid('primes');
+}
+// mode: 'primes' (primes stand out), 'twins' (twin primes highlighted), 'sieve' (sieve of Eratosthenes, step by step)
+function setGrid(mode) {
+  gridMode = mode;
+  const known = SIEVE.slice(0, sieveStep);
+  for (const b of gridBoxes) {
+    const n = b.n;
+    let depth = 0.25, color = 0x27325a, glow = 0, cls = 'dim';
+    const gold = (d) => { depth = d; color = 0xffd166; glow = 0.25; cls = 'ink'; };
+    if (mode === 'sieve') {
+      const hit = known.findIndex((q) => n % q === 0 && n !== q);
+      if (n === 1) { /* 1 is not prime */ }
+      else if (hit >= 0) { color = SIEVE_TINT[hit]; cls = ''; }
+      else if (known.includes(n) || sieveStep === SIEVE.length) gold(1.5);
+      else { depth = 0.8; color = 0x5a668f; cls = ''; }
+    } else if (isPrime(n)) {
+      if (mode === 'twins' && (isPrime(n - 2) || isPrime(n + 2))) { depth = 1.6; color = 0x5ad1e6; glow = 0.3; cls = 'ink'; }
+      else gold(mode === 'twins' ? 0.8 : 1.5);
+    }
+    b.mesh.material.color.setHex(color);
+    b.mesh.material.emissive.setHex(color);
+    b.mesh.material.emissiveIntensity = glow;
+    b.mesh.scale.z = depth;
+    b.mesh.position.z = depth / 2;
+    b.lbl.position.z = depth + 0.02;
+    b.lbl.element.className = 'lbl ' + cls;
+  }
+  const p = SIEVE[sieveStep - 1];
+  $('sieve-out').textContent = sieveStep === 0
+    ? 'Every number from 2 to 100 is a candidate.\nPress "Next step".'
+    : 'Step ' + sieveStep + ': ' + p + ' is prime. Crossed out every\nother multiple of ' + p + '.' +
+      (sieveStep === SIEVE.length ? '\n\nDone: everything still standing is prime.' : '');
+  $('btn-sieve-next').disabled = sieveStep === SIEVE.length;
+}
+$('btn-sieve-next').onclick = () => { sieveStep = Math.min(SIEVE.length, sieveStep + 1); setGrid('sieve'); };
+$('btn-sieve-reset').onclick = () => { sieveStep = 0; setGrid('sieve'); };
+
+// ================================================================ STAGE P: pebbles in rows (can this number make a rectangle?)
+const stageP = new THREE.Group();
+scene.add(stageP);
+const pebbleGeo = new THREE.SphereGeometry(0.3, 20, 14);
+const pebbleMat = (c) => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.2, roughness: 0.4 });
+const PEB = { plain: pebbleMat(0x7fa8ff), good: pebbleMat(0x4fd18b), left: pebbleMat(0xff5d73), gold: pebbleMat(0xffd166) };
+let pebN = 12, pebK = 4;
+function setPebbles(n, k) {
+  pebN = n; pebK = k = Math.max(1, Math.min(n, k));
+  stageP.clear();
+  const full = Math.floor(n / k), rem = n % k, rows = full + (rem ? 1 : 0), S = 0.75;
+  stageP.scale.setScalar(Math.min(2.2, 24 / (Math.max(k, rows) * S + 3)));   // keep the layout filling the view
+  const trivial = k === 1 || k === n, rect = rem === 0 && !trivial;
+  for (let i = 0; i < n; i++) {
+    const r = Math.floor(i / k), c = i % k;
+    const mat = r === full ? PEB.left : rect ? PEB.good : trivial && isPrime(n) ? PEB.gold : PEB.plain;
+    const m = new THREE.Mesh(pebbleGeo, mat);
+    m.position.set((c - (k - 1) / 2) * S, ((rows - 1) / 2 - r) * S, 0);
+    stageP.add(m);
+  }
+  const verdict = trivial ? 'a single line does not count as a rectangle'
+    : rect ? 'a perfect rectangle: ' + n + ' = ' + full + ' × ' + k
+    : rem + ' left over with rows of ' + k + (isPrime(n) ? '' : ', but other row lengths work');
+  stageP.add(label(n + ' pebbles in rows of ' + k, 'big', 0, (rows / 2) * S + 1.3, 0));
+  stageP.add(label(verdict, rect ? 'green' : trivial ? 'dim' : 'red', 0, (rows / 2) * S + 0.6, 0));
+  $('peb-n').value = n; $('peb-n-val').textContent = n;
+  $('peb-k').max = n; $('peb-k').value = k; $('peb-k-val').textContent = k;
+  const chips = [];
+  for (let r = 2; r < n; r++) chips.push('<button class="' + (n % r === 0 ? 'ok' : 'no') + (r === k ? ' cur' : '') + '" data-k="' + r + '">' + r + '</button>');
+  $('peb-chips').innerHTML = chips.join('') || '<span>no row lengths to try</span>';
+  const works = [];
+  for (let r = 2; r < n; r++) if (n % r === 0) works.push(r);
+  $('peb-out').textContent = isPrime(n)
+    ? n + ' never makes a rectangle,\nwhatever row length you try.\nSo ' + n + ' is PRIME.'
+    : n + ' makes a rectangle with rows of\n' + works.join(', ') + '.\nSo ' + n + ' is NOT prime.';
+}
+// when the number changes, jump to a row length that works if there is one
+$('peb-n').oninput = (e) => {
+  const n = parseInt(e.target.value, 10);
+  let k = 2;
+  for (let r = 2; r < n; r++) if (n % r === 0) { k = r; break; }
+  setPebbles(n, k);
+};
+$('peb-chips').onclick = (e) => { const b = e.target.closest('[data-k]'); if (b) setPebbles(pebN, parseInt(b.dataset.k, 10)); };
+$('peb-k').oninput = (e) => setPebbles(pebN, parseInt(e.target.value, 10));
+
+// ================================================================ STAGE Q: an even number as a sum of two primes
+const stageQ = new THREE.Group();
+scene.add(stageQ);
+const barGeo = new THREE.BoxGeometry(1, 0.7, 0.7);
+const QA = pebbleMat(0xffd166), QB = pebbleMat(0x5ad1e6);
+function setGoldbach(n) {
+  stageQ.clear();
+  const pairs = [];
+  for (let p = 2; p <= n / 2; p++) if (isPrime(p) && isPrime(n - p)) pairs.push([p, n - p]);
+  const U = 0.22, x0 = -(n * U) / 2, top = ((pairs.length - 1) / 2) * 1.15;
+  stageQ.scale.setScalar(Math.min(2, 24 / (n * U + 3), 20 / (pairs.length * 1.15 + 3)));
+  pairs.forEach(([p, q], k) => {
+    const y = top - k * 1.15;
+    const a = new THREE.Mesh(barGeo, QA), b = new THREE.Mesh(barGeo, QB);
+    a.scale.x = p * U - 0.06; a.position.set(x0 + (p * U) / 2, y, 0);
+    b.scale.x = q * U - 0.06; b.position.set(x0 + p * U + (q * U) / 2, y, 0);
+    stageQ.add(a, b);
+    stageQ.add(label(String(p), 'gold', x0 - 0.7, y, 0));
+    stageQ.add(label(String(q), 'cyan', x0 + n * U + 0.7, y, 0));
+  });
+  stageQ.add(label(n + ' = prime + prime, in ' + pairs.length + (pairs.length === 1 ? ' way' : ' ways'), 'big', 0, top + 1.5, 0));
+  $('gb-n').value = n; $('gb-val').textContent = n;
+}
+$('gb-n').oninput = (e) => setGoldbach(parseInt(e.target.value, 10));
+
+// ================================================================ a movable marker on the map (lives in stage A)
+const pin = new THREE.Group();
+let pinRe = 2, pinIm = 10, pinMode = 'input', pinLabel;
+function buildPin() {
+  stageA.add(pin);
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.9, 8), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+  stem.position.y = 0.45;
+  pin.add(stem, dot(0.14, 0xffffff, 0, 0.95, 0));
+  pinLabel = label('', 'big', 0, 1.45, 0);
+  pin.add(pinLabel);
+}
+function setPin(re, im, mode) {
+  pinRe = re; pinIm = im; pinMode = mode;
+  const [zr, zi] = Zeta.zeta(re, im), size = Math.hypot(zr, zi);
+  pin.position.set(re, heightOf(size), -im);
+  pinLabel.element.textContent = re.toFixed(1) + ' across, ' + im.toFixed(1) + ' up';
+  $('pt-re').value = re; $('pt-re-val').textContent = re.toFixed(2);
+  $('pt-im').value = im; $('pt-im-val').textContent = im.toFixed(2);
+  let out = 'ordinary part     ' + re.toFixed(2) + '\nsecond part       ' + im.toFixed(2);
+  if (mode === 'answer') out += '\n\nsize of answer    ' + size.toFixed(3) + '   (height)';
+  $('pt-out').textContent = out;
+  $('pt-dir').style.display = mode === 'answer' ? 'flex' : 'none';
+  const hue = ((Math.atan2(zi, zr) / (2 * Math.PI)) + 1) % 1;
+  $('pt-sw').style.background = 'hsl(' + (hue * 360).toFixed(0) + ' 72% 56%)';
+}
+$('pt-re').oninput = (e) => setPin(parseFloat(e.target.value), pinIm, pinMode);
+$('pt-im').oninput = (e) => setPin(pinRe, parseFloat(e.target.value), pinMode);
+
+// ================================================================ STAGE F: splitting a number into its prime pieces
+const stageF = new THREE.Group();
+scene.add(stageF);
+const FACTOR_TINT = { 2: 0x4f8dff, 3: 0x3fbf7f, 5: 0xa56cf0, 7: 0xff9f43 };
+const factorGeo = new THREE.BoxGeometry(1.7, 1.7, 1.7);
+function setFactor(n) {
+  stageF.traverse((o) => { if (o.isMesh) o.material.dispose(); });
+  stageF.clear();
+  const f = [];
+  let m = n;
+  for (let q = 2; q * q <= m; q++) while (m % q === 0) { f.push(q); m /= q; }
+  if (m > 1) f.push(m);
+  const gap = 2.6, x0 = -((f.length - 1) * gap) / 2 + 1.4;
+  stageF.add(label(n + ' =', 'huge', x0 - 2.8, 0, 0));
+  f.forEach((q, k) => {
+    const color = FACTOR_TINT[q] ?? 0xffd166;
+    const box = new THREE.Mesh(factorGeo, new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.2, roughness: 0.45 }));
+    box.position.set(x0 + k * gap, 0, 0);
+    stageF.add(box, label(String(q), 'huge ink', x0 + k * gap, 0, 0.9));
+    if (k > 0) stageF.add(label('×', 'huge', x0 + k * gap - gap / 2, 0, 0));
+  });
+  stageF.add(label(f.length === 1 ? n + ' is prime: it cannot be split' : f.length + ' prime pieces', 'big', 0, -2.2, 0));
+  $('f-in').value = n;
+  $('f-val').textContent = n;
+}
+$('f-in').oninput = (e) => setFactor(parseInt(e.target.value, 10));
+
+// ================================================================ STAGE G: the prime spiral
+const stageG = new THREE.Group();
+scene.add(stageG);
+function buildSpiral() {
+  const R = 100, SP = 0.12, N = (2 * R + 1) ** 2;
+  const composite = new Uint8Array(N + 1);
+  for (let q = 2; q * q <= N; q++) if (!composite[q]) for (let k = q * q; k <= N; k += q) composite[k] = 1;
+  const pos = [];
+  let x = 0, y = 0, dx = 1, dy = 0, len = 1, run = 0, turns = 0;
+  for (let n = 1; n <= N; n++) {
+    if (n > 1 && !composite[n]) pos.push(x * SP, y * SP, 0);
+    x += dx; y += dy;
+    if (++run === len) { run = 0; [dx, dy] = [-dy, dx]; if (++turns % 2 === 0) len++; }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  stageG.add(new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffd166, size: 0.16, sizeAttenuation: true })));
+  stageG.add(label('1 is at the centre; the numbers wind outwards to 40,401', 'dim', 0, -R * SP - 0.9, 0));
+}
+
+// ================================================================ STAGE H: how the primes thin out
+const stageH = new THREE.Group();
+scene.add(stageH);
+function buildThin() {
+  const data = [['10', 4, 10], ['100', 25, 100], ['1,000', 168, 1e3], ['10,000', 1229, 1e4], ['100,000', 9592, 1e5],
+    ['1 million', 78498, 1e6], ['10 million', 664579, 1e7], ['100 million', 5761455, 1e8], ['1 billion', 50847534, 1e9]];
+  const geo = new THREE.BoxGeometry(1.3, 1, 1.3);
+  geo.translate(0, 0.5, 0);
+  data.forEach(([name, count, total], k) => {
+    const share = count / total, x = (k - 4) * 2.4, h = share * 25;
+    const c = new THREE.Color().setHSL(0.12, 0.85, 0.42 + 0.2 * share);
+    const bar = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.2 }));
+    bar.scale.y = h;
+    bar.position.set(x, 0, 0);
+    stageH.add(bar);
+    stageH.add(label((share * 100).toFixed(share < 0.1 ? 1 : 0) + '%', 'gold', x, h + 0.5, 0));
+    stageH.add(label(name, 'dim', x, -0.6, 0));
+  });
+  stageH.add(label('share of the numbers below … that are prime', '', 0, -1.6, 0));
+  stageH.add(thinLine([-11.5, 0, 0, 11.5, 0, 0], 0x8fa0d8, 0.8));
+}
+
+// ================================================================ STAGE E: the long addition, term by term
+const stageE = new THREE.Group();
+scene.add(stageE);
+const SUM_N = 30, SUM_SCALE = 3, sumBars = [];
+const ex = (n) => n * 0.7 - 10.85;
+let sumTotalLine, sumLimitLine, sumLimitLabel;
+function buildSum() {
+  const geo = new THREE.BoxGeometry(0.42, 1, 0.42);
+  geo.translate(0, 0.5, 0);
+  const mat = new THREE.MeshStandardMaterial({ color: 0x4f8dff, roughness: 0.5 });
+  for (let n = 1; n <= SUM_N; n++) {
+    const b = new THREE.Mesh(geo, mat);
+    b.position.set(ex(n), 0, 0);
+    sumBars.push(b);
+    stageE.add(b);
+    if (n <= 5 || n % 5 === 0) stageE.add(label(String(n), 'dim', ex(n), -0.5, 0));
+  }
+  stageE.add(label('term number →', 'dim', ex(SUM_N) + 2.2, -0.5, 0));
+  stageE.add(thinLine([ex(0), 0, 0, ex(SUM_N + 1), 0, 0], 0x8fa0d8, 0.8));
+  sumTotalLine = fatLine(new Array(SUM_N * 3).fill(0), 0xffd166, 3);
+  stageE.add(sumTotalLine);
+  sumLimitLine = fatLine([ex(0), 0, -0.6, ex(SUM_N + 1), 0, -0.6], 0xffffff, 1.5, { opacity: 0.85 });
+  stageE.add(sumLimitLine);
+  sumLimitLabel = label('', 'big', ex(SUM_N + 1) + 1.9, 0, -0.6);
+  stageE.add(sumLimitLabel);
+  setSum(2);
+}
+function setSum(s) {
+  let total = 0;
+  const pts = [];
+  for (let n = 1; n <= SUM_N; n++) {
+    const term = Math.pow(n, -s);
+    sumBars[n - 1].scale.y = Math.max(term * SUM_SCALE, 0.002);
+    total += term;
+    pts.push(ex(n), total * SUM_SCALE, -0.6);
+  }
+  sumTotalLine.geometry.setPositions(pts);
+  const converges = s > 1.0001;
+  const limit = converges ? Zeta.zeta(s, 0)[0] : Infinity;
+  const M = 1e6;
+  const million = converges ? limit - Math.pow(M, 1 - s) / (s - 1) + Math.pow(M, -s) / 2 : Math.log(M) + 0.5772156649 + 0.5 / M;
+  const show = converges && limit * SUM_SCALE <= 15;
+  sumLimitLine.visible = sumLimitLabel.visible = show;
+  if (show) {
+    sumLimitLine.position.y = limit * SUM_SCALE;
+    sumLimitLabel.position.y = limit * SUM_SCALE;
+    sumLimitLabel.element.textContent = 'settles at ' + limit.toFixed(3);
+  }
+  $('s-in').value = s;
+  $('s-val').textContent = s.toFixed(2);
+  $('sum-out').textContent =
+    'input                    ' + s.toFixed(2) + '\n' +
+    'after 30 terms           ' + total.toFixed(3) + '\n' +
+    'after 1,000,000 terms    ' + million.toFixed(3) + '\n' +
+    'after all of them        ' + (converges ? limit.toFixed(3) : 'never settles:\n                         it grows forever');
+}
+$('s-in').oninput = (e) => setSum(parseFloat(e.target.value));
+
+// ================================================================ a "what if" zero that is off the line (lives in stage C)
+const rogue = new THREE.Group();
+let rogueLine, rogueLabel;
+function buildRogue() {
+  stageC.add(rogue);
+  const xs = buildPrimes.xs, base = [];
+  for (let j = 0; j < NS; j++) base.push(cx(xs[j]), cy(WAVES[0][j]) * WAVE_GAIN, 3);
+  rogue.add(fatLine(base, 0xffd166, 2.5));
+  rogueLine = fatLine(base, 0xff5d73, 2.5);
+  rogue.add(rogueLine);
+  rogue.add(label('on the line', 'gold', cx(XMAX) + 1.4, -0.9, 3));
+  rogueLabel = label('off the line', 'red', cx(XMAX) + 1.4, 1.2, 3);
+  rogue.add(rogueLabel);
+  setRogue(0.7);
+}
+function setRogue(beta) {
+  const xs = buildPrimes.xs, g = ZEROS[0], pts = new Float32Array(NS * 3);
+  let peak = 0;
+  for (let j = 0; j < NS; j++) {
+    const x = xs[j], L = Math.log(x);
+    const w = -2 * Math.pow(x, beta) * (beta * Math.cos(g * L) + g * Math.sin(g * L)) / (beta * beta + g * g);
+    pts[3 * j] = cx(x); pts[3 * j + 1] = cy(w) * WAVE_GAIN; pts[3 * j + 2] = 3.02;
+    peak = Math.max(peak, Math.abs(pts[3 * j + 1]));
+  }
+  rogueLine.geometry.setPositions(pts);
+  rogueLabel.position.y = peak + 0.4;
+  $('beta').value = beta;
+  $('beta-val').textContent = beta === 0.5 ? '½ (on the line)' : beta.toFixed(2);
+}
+$('beta').oninput = (e) => setRogue(parseFloat(e.target.value));
+
+// ================================================================ chapters and sub-chapters
+// Each sub-chapter: plain = the text shown in the side panel.
+// stage: A landscape, B walk, C staircase, D number grid, E addition, F factors, G spiral, H thinning bars, P pebbles, Q sums of two primes. show: p = pole label, t = trivial zeros, c = critical strip.
+const A_ALL = [15, 13, 15], A_TGT = [0, 0, -17];
+const TOP = [[0.5, 62, -24.4], [0.5, 0, -24.5]];
+const WALK_SIDE = [[0, 7, 37], [0, 0, 0]], WALK_AXIS = [[xOfT(0) - 22, 0, 0], [xOfT(TB), 0, 0]];
+const PRIMES_CAM = [[-7, 9, 25], [0.5, 4.6, -5]];
+
+const chapters = [
+  { title: 'What primes are', subs: [
+    { title: 'The atoms of numbers', stage: 'D', cam: [[5, 2, 25], [0, 0, 0]], plain: `
+      <p>Here are the numbers 1 to 100. The <b class="g">gold</b> ones are the <b>prime numbers</b>.</p>
+      <p>A prime is a whole number bigger than 1 that can't be made by multiplying two smaller numbers. 12 is 3 × 4, so it is not prime. 13 can't be made that way, so it is.</p>
+      <p>The first few are 2, 3, 5, 7, 11, 13. Notice that 2 is the only even prime, since every other even number is 2 times something.</p>
+      <p>This tour is about these numbers: what they are, why they matter, and the deepest unsolved mystery about them.</p>` },
+    { title: 'The rectangle test', stage: 'P', cam: [[0, 0.5, 30], [0, 0.5, 0]], ctl: ['ctl-pebbles'], peb: [15, 4], plain: `
+      <p>Here is a way to see primes with your own eyes. Take a pile of pebbles and try to lay them out in a neat rectangle, with every row the same length.</p>
+      <p>With 12 pebbles it is easy: 3 rows of 4. Or 2 rows of 6. A full rectangle means 12 = 3 × 4, so 12 is <b>not</b> prime.</p>
+      <p>One failed attempt proves nothing. 15 in rows of 4 leaves pebbles over, but rows of 3 fit perfectly, so 15 is not prime. You have to try <b>every</b> row length.</p>
+      <p>The small numbered buttons do that for you. Each one is a row length: <b style="color:#4fd18b">green</b> if it makes a rectangle, <b style="color:#ff7a90">red</b> if pebbles are left over. Click one to see it.</p>
+      <p><b>Now set the top slider to 13.</b> Every button is red. Whatever you try, some pebbles stick out. 13 can only be laid out as one long line.</p>
+      <p>That is exactly what being prime means: <b>a prime is a number where every attempt fails.</b></p>` },
+    { title: 'Every number is built from primes', stage: 'F', cam: [[0, 2, 26], [0, -0.3, 0]], ctl: ['ctl-factor'], n: 60, plain: `
+      <p>Why call primes "atoms"? Because every whole number is either a prime or can be broken into primes multiplied together.</p>
+      <p>Take 60. It is 6 × 10. But 6 is 2 × 3 and 10 is 2 × 5. So 60 = 2 × 2 × 3 × 5, and now every piece is prime and can't be broken further.</p>
+      <p>Here is the remarkable part: <b>there is only one answer.</b> Start by splitting 60 as 4 × 15, or 3 × 20, or any way you like, and you always end up with the same pieces: two 2s, a 3 and a 5. Every number has its own recipe, like a chemical formula.</p>
+      <p><b>Drag the slider</b> to take other numbers apart. Each colour is a different prime. Watch for the numbers that come out as a single block: those are the primes.</p>` },
+    { title: 'Sifting for primes', stage: 'D', grid: 'sieve', cam: [[-5, 2, 25], [0, 0, 0]], ctl: ['ctl-sieve'], plain: `
+      <p>How do you find primes? There is no formula that produces them. But there is a simple method, over 2,200 years old, called the <b>sieve</b>.</p>
+      <p>Start with every number as a candidate. Then:</p>
+      <ul>
+        <li>2 is prime. Cross out everything else in the 2 times table.</li>
+        <li>The next number left standing is 3, so it is prime. Cross out the rest of the 3 times table.</li>
+        <li>Next standing is 5. Then 7. Same again.</li>
+      </ul>
+      <p><b>Press "Next step"</b> and watch the grid. The crossed-out numbers drop flat, coloured by which prime knocked them out. Notice the regular stripes each prime makes.</p>
+      <p>After just four rounds, everything still standing is prime. The primes are what is left when all the regular patterns have been removed. That is why they look so irregular.</p>` },
+    { title: 'They never run out', stage: 'P', cam: [[0, 0.5, 30], [0, 0.5, 0]], ctl: ['ctl-pebbles'], peb: [31, 5], plain: `
+      <p>Primes get rarer as numbers grow. Do they eventually stop? Is there a biggest prime?</p>
+      <p>No. Euclid proved it around 300 BC with one of the most admired arguments in mathematics, and you can see it with pebbles.</p>
+      <p>Pretend 2, 3 and 5 were the only primes. Multiply them together and <b>add one</b>: 2 × 3 × 5 + 1 = 31. Here are 31 pebbles.</p>
+      <p><b>Click the buttons</b> for rows of 2, then 3, then 5. Every time, exactly <b style="color:#ff7a90">one pebble</b> is left over. Of course: 30 fits perfectly, and we added one.</p>
+      <p>So none of our primes divides 31. But every number is built from primes, so 31 must be built from a prime we didn't have. Our list was incomplete.</p>
+      <p>The same trick works on any list, however long. <b>No list of primes can ever be complete.</b></p>
+      <p>People still hunt for record primes. The largest one found by 2024 has over 41 million digits.</p>` },
+  ] },
+  { title: 'Patterns and surprises', subs: [
+    { title: 'Gaps and twins', stage: 'D', grid: 'twins', cam: [[6, 3, 24], [0, 0, 0]], plain: `
+      <p>Look at where the primes fall. There is no steady rhythm.</p>
+      <p>Sometimes two primes are as close as they can be, with just one number between them: 11 and 13, 17 and 19, 41 and 43. These are called <b class="c">twin primes</b>, shown here in blue. There are eight pairs below 100.</p>
+      <p>Sometimes there is a long empty stretch. Between 89 and 97 there are seven numbers in a row with no prime.</p>
+      <p>Further out, the gaps can be as long as you like. There are runs of a million numbers in a row, somewhere, with no primes at all. And yet twins still seem to keep turning up, however far anyone has looked.</p>
+      <p>Close together, then far apart, with no obvious rule. This mix of order and surprise is what makes primes so fascinating.</p>` },
+    { title: 'The prime spiral', stage: 'G', cam: [[5, -4, 37], [0, 0, 0]], plain: `
+      <p>In 1963 the mathematician Stanisław Ulam was sitting through a dull talk and started doodling. He wrote 1 in the middle of the page, then 2, 3, 4, … spiralling outwards, and circled the primes.</p>
+      <p>This is that doodle, carried on to forty thousand. Every <b class="g">dot</b> is a prime.</p>
+      <p>If primes were scattered at random, you would see even static, like an untuned television. Instead there are <b>streaks</b>: diagonal lines where primes crowd together, and other lines that are almost empty.</p>
+      <p>So the primes are not random. There is structure in them. But it is not a simple structure either: no line is completely full, and nobody can predict exactly which dots will appear.</p>
+      <p>Zoom and turn the picture to look for patterns yourself.</p>` },
+    { title: 'Thinning out', stage: 'H', cam: [[0, 6, 31], [0, 4.6, 0]], plain: `
+      <p>One thing about primes is regular: they slowly get rarer.</p>
+      <p>Each bar shows what share of the numbers are prime, up to a given size. Below 10, four numbers out of ten are prime. Below 100 it is a quarter. Below a million, about one in thirteen. Below a billion, about one in twenty.</p>
+      <p>This makes sense if you think of the sieve. The bigger a number is, the more smaller primes there are that might divide it, so the harder it is to survive.</p>
+      <p>But look at how gently the bars shrink. They never reach zero, and the decline follows a smooth, predictable curve.</p>
+      <p>So primes have two faces. One by one they look unpredictable. In bulk they obey a law. Chapter 4 looks at that law closely.</p>` },
+  ] },
+  { title: 'Primes at work', subs: [
+    { title: 'Secret codes', stage: 'F', cam: [[0, 2, 22], [0, -0.3, 0]], ctl: ['ctl-factor'], n: 323, plain: `
+      <p>For two thousand years primes were studied purely out of curiosity. Today they guard almost every message you send.</p>
+      <p>The trick is a one-way street. <b>Multiplying</b> two primes is easy: 17 × 19 = 323, a few seconds by hand. Going <b>backwards</b> is hard: given 323, find the two primes. You have to hunt for them.</p>
+      <p>For small numbers a computer hunts instantly. But make the two primes 300 digits long each and the hunt would take all the world's computers longer than the age of the universe.</p>
+      <p>So you can publish the big number for everyone to see, and use it as a padlock. Anyone can lock a message with it. Only someone who knows the two secret primes can unlock it.</p>
+      <p>Every time you see a padlock in your browser, something like this is happening.</p>` },
+    { title: 'Do the twins go on forever?', stage: 'D', grid: 'twins', cam: [[-6, -2, 24], [0, 0, 0]], plain: `
+      <p>Primes are easy to describe, which means a child can understand questions about them that no one on Earth can answer.</p>
+      <p>Here is one. The <b class="c">blue</b> pairs are twin primes: two primes with just one number between them.</p>
+      <p>Twins keep turning up as far as anyone has looked, even among numbers with hundreds of thousands of digits. But do they go on <b>forever</b>, or is there a last pair?</p>
+      <p>Nobody knows. In 2013 came a breakthrough by a little-known mathematician, Yitang Zhang: there are infinitely many pairs of primes less than 70 million apart. Others have since cut that to 246. To settle the twin question the number needs to come down to 2.</p>` },
+    { title: 'Sums of two primes', stage: 'Q', cam: [[0, 0.5, 30], [0, 0.5, 0]], ctl: ['ctl-goldbach'], gb: 28, plain: `
+      <p>Here is another puzzle, first asked in a letter in 1742.</p>
+      <p>Take any even number. Can you always make it by adding two primes? 10 = 3 + 7. 28 = 11 + 17.</p>
+      <p>Each row in the picture is one way of doing it: a <b class="g">gold</b> prime plus a <b class="c">blue</b> prime, together exactly as long as the number.</p>
+      <p><b>Drag the slider</b> through the even numbers. There is always at least one way, and usually more as the numbers grow.</p>
+      <p>Computers have checked every even number up to four million million million. It always works. Yet nobody has been able to prove that it always will.</p>
+      <p>And then there is the biggest question of all, about exactly how the primes are spread out. The rest of this tour builds up to it.</p>` },
+  ] },
+  { title: 'Counting the primes', subs: [
+    { title: 'The prime staircase', stage: 'C', cam: PRIMES_CAM, zeros: 0, hideApprox: true, plain: `
+      <p>Primes thin out in a regular way. To study that properly we need a good way to draw where they are.</p>
+      <p>Walk along the number line from left to right. Each time you reach a prime, <b>step up</b>. The result is the <b class="c">blue staircase</b>. The primes themselves are marked along the bottom.</p>
+      <p>The steps come at irregular places, because the primes do. A cluster of primes makes a steep stretch; a gap makes a long flat tread.</p>
+      <p>The staircase is a complete record of the primes: if you know its exact shape, you know every prime.</p>
+      <p>The faint waves lying on the floor behind it will matter later, in chapter 10.</p>` },
+    { title: 'The first guess: a straight line', stage: 'C', cam: PRIMES_CAM, zeros: 0, plain: `
+      <p>Stand back and the staircase looks almost like a straight ramp. The <b class="g">gold line</b> is that ramp.</p>
+      <p>This is a real law of nature for numbers, guessed by Gauss as a teenager and proven a century later: <b>on average, the primes thin out in a completely predictable way.</b></p>
+      <p>The proof needed a strange and powerful tool called the zeta function, which the next chapters build up.</p>
+      <p>But the ramp only gets the average right. It knows nothing about where individual primes are. The staircase wanders above and below it.</p>
+      <p>The question is: <b>how far can it wander?</b> Answering that leads to the most famous unsolved problem in mathematics.</p>` },
+  ] },
+  { title: 'A machine made of primes', subs: [
+    { title: 'A very long addition', stage: 'E', cam: [[0, 6.5, 31], [0.8, 5.5, 0]], ctl: ['ctl-sum'], s: 2, plain: `
+      <p>To go deeper we need a strange new tool, and at first it seems to have nothing to do with primes. Pick an input number, then add up one term for each whole number: 1, then a half raised to that power, then a third raised to that power, and so on forever.</p>
+      <p>With input 2 the terms are 1, ¼, ⅑, 1⁄16, … Each <b style="color:#7fb0ff">blue bar</b> is one term. The <b class="g">gold line</b> is the running total.</p>
+      <p>The terms shrink so fast that the total stops climbing and settles at a definite number, about 1.645. An endless addition can have a finite answer.</p>
+      <p><b>Drag the slider down towards 1.</b> The bars shrink more slowly, and the total settles higher and higher. At exactly 1 it never settles: it creeps upward forever.</p>
+      <p>This recipe, input in and total out, is the <b>zeta function</b>. Think of it as a machine.</p>` },
+    { title: 'The primes are hiding inside', stage: 'D', cam: [[-7, 3, 23], [0, 0, 0]], plain: `
+      <p>Nearly 300 years ago Euler noticed something astonishing about that long addition.</p>
+      <p>You get exactly the same answer by <b>multiplying</b> instead of adding, using one piece for each <b class="g">prime</b> and nothing else: a piece for 2, a piece for 3, a piece for 5, a piece for 7, …</p>
+      <p>Why does that work? Because every whole number is a unique product of primes. When you multiply the prime pieces out, every whole number appears exactly once, which rebuilds the addition term by term.</p>
+      <p>So the machine has two faces. One uses all the whole numbers, lined up in their simple order. The other uses only the primes. Anything we learn about the machine from the easy side tells us something about the primes on the hard side.</p>` },
+    { title: 'Two-part numbers', pin: 'input', ctl: ['ctl-point'], clip: 'edge', cam: [[2.6, 17, 6], [2.4, 0, -7]], plain: `
+      <p>Riemann's big idea, in 1859, was to feed the machine a richer kind of number.</p>
+      <p>Ordinary numbers live on a line: left and right. A <b>two-part number</b> (mathematicians say <i>complex number</i>) has a second part as well, so it lives on a flat sheet: left and right, plus forward and back.</p>
+      <p>The dark floor you are looking down on is that sheet. Every point on it is one possible input. The numbers along the near edge are the ordinary part; the ones up the side (10i, 20i, …) are the second part.</p>
+      <p><b>Move the two sliders.</b> Each pair of settings is one two-part number, and the white marker shows where it lives on the sheet.</p>
+      <p>Two-part numbers can be added, multiplied and raised to powers just like ordinary ones, so the long addition still makes sense. The answer that comes out is a two-part number too.</p>
+      <p>The coloured strip is the region of inputs where the addition settles down.</p>` },
+    { title: 'Reading the map', pin: 'answer', ctl: ['ctl-point'], clip: 'edge', cam: [[12, 7, 11], [2.2, 0.4, -9]], plain: `
+      <p>For each input on the floor, the machine gives an answer. How do you draw a two-part answer? With two things at once:</p>
+      <ul>
+        <li><b>Height</b> shows how big the answer is. High ground means a big answer; ground level means the answer is zero.</li>
+        <li><b>Colour</b> shows which way the answer points, like a compass needle.</li>
+      </ul>
+      <div class="legend"><div class="wheel"></div><div>red points one way, cyan the opposite way,<br>and the other colours are in between</div></div>
+      <p><b>Move the marker</b> with the sliders. The box below reads off the answer at that spot.</p>
+      <p>On this strip the surface is nearly flat and the same colour everywhere: far from the edge the answer is always close to 1. Near the edge things start to ripple, and at one corner the ground shoots upward.</p>
+      <p>All the action is at the edge and beyond it, where the addition stops working.</p>` },
+  ] },
+  { title: 'Filling in the map', subs: [
+    { title: 'Where the recipe breaks', clip: 'edge', cam: [[7, 4, 8], [1.6, 0.8, -5]], plain: `
+      <p>The surface stops at a straight edge. On the other side, the terms of the addition don't shrink fast enough and the total runs off to infinity, just as it did when you dragged the slider down to 1.</p>
+      <p>So the recipe gives no answer there. It looks as if the map simply ends.</p>
+      <p>But look at the surface near the edge. It isn't ragged or broken. It arrives at the edge perfectly smooth, as though it wanted to keep going.</p>
+      <p>The recipe has failed. The thing the recipe was describing has not.</p>` },
+    { title: 'Only one way to continue', clip: 'reveal', cam: [A_ALL, A_TGT], ctl: ['ctl-reveal'], plain: `
+      <p>Surfaces like this one are extraordinarily stiff. If you know a small patch, the rest is completely decided. There is exactly <b>one</b> way to extend it without leaving a crease.</p>
+      <p>It is like being shown a short arc of a perfect circle: you don't need to be told where the rest goes.</p>
+      <p>Watch the surface sweep across the whole floor. Nobody chose this shape. It was forced by the strip we started with.</p>
+      <p>This full surface is what mathematicians mean by the zeta function. The long addition was only ever a window onto one part of it.</p>` },
+    { title: 'The one spike', show: 'p', cam: [[5, 3.4, 5], [1, 1.5, -0.3]], plain: `
+      <p>There is exactly one place where the surface can't be completed: the spike.</p>
+      <p>It stands at the input 1, the very spot where the long addition 1 + ½ + ⅓ + ¼ + ⋯ grows forever. There the answer really is infinite, and no clever extension can change that.</p>
+      <p>This spike is not a nuisance. It is the reason there are infinitely many primes. If the primes ever ran out, the multiplication version of the machine would have only finitely many pieces and could never produce an infinite answer.</p>
+      <p>Everywhere else on the floor, without exception, the machine now gives a definite answer.</p>` },
+    { title: 'Holes in the ground', show: 'p', cam: [[9, 7, 2], [0.5, 0, -24]], plain: `
+      <p>Now look at what else appeared: a row of <b>holes</b>, marching away into the distance.</p>
+      <p>At the bottom of each one the surface comes right down to the floor. Height means the size of the answer, so at those inputs the answer is <b>exactly zero</b>.</p>
+      <p>Notice also that the colours bunch together and swirl around each hole. All the compass directions meet there, because an answer of zero doesn't point anywhere.</p>
+      <p>These holes are called the <b>zeros</b> of the zeta function. The next chapters are about one question: <b>where exactly are they?</b></p>` },
+  ] },
+  { title: 'The zeros', subs: [
+    { title: 'What a zero is', show: 'p', cam: [[3.4, 2.3, -10.4], [0.5, 0.25, -14.13]], plain: `
+      <p>This is the first hole, close up. The surface funnels down and touches the floor at a single point.</p>
+      <p>A <b>zero</b> is an input where the machine's answer is exactly 0. Not small: zero.</p>
+      <p>Why would anyone care about those points in particular? Remember that the machine is secretly a multiplication over all the primes. The places where a product collapses to nothing tell you a great deal about its ingredients, in the same way that the notes a bell can ring tell you its shape.</p>
+      <p>As you will see in chapter 10, the list of zeros turns out to contain complete information about where every prime is.</p>` },
+    { title: 'The easy family', show: 'pt', cam: [[-3.2, 4.2, 8.5], [-2.6, 0.3, -1.5]], plain: `
+      <p>There are two kinds of zero. The first kind is easy.</p>
+      <p>Out on the left, along the line of ordinary numbers, the machine answers zero at −2, at −4, at −6, at −8 and so on forever, evenly spaced. The <b class="c">blue markers</b> show the first two.</p>
+      <p>The ground here is very low between them, so the dips are hard to see, which is why they are flagged.</p>
+      <p>These are completely understood: we know where every one is and why. Mathematicians call them the <b>trivial zeros</b>, which is a polite way of saying nobody finds them interesting.</p>` },
+    { title: 'Why they are there: the mirror', show: 'pt', cam: [[0.5, 46, -15.9], [0.5, 0, -16]], plain: `
+      <p>You are now looking straight down at the map. It has a hidden symmetry.</p>
+      <p>Take any input and reflect it through the point ½ on the bottom edge. The machine's answers at the two mirrored points are tied together by an exact rule. Know one and you can work out the other.</p>
+      <p>So the left half of the map is not new information. It is the right half, seen through a distorting mirror.</p>
+      <p>The rule contains a factor that happens to be zero at −2, −4, −6, … That factor is what punches the trivial zeros into the map. They are a side-effect of the mirror, not a secret about primes.</p>
+      <p>The mirror also has a centre line, running up the map at ½. Remember it.</p>` },
+  ] },
+  { title: 'The Riemann hypothesis', subs: [
+    { title: 'The corridor', show: 'ptc', cam: [[0.5, 5.5, 13], [0.5, 0.6, -12]], plain: `
+      <p>Now for the other kind of zero: the row of holes. Where are they allowed to be?</p>
+      <p><b>Not on the right.</b> There the machine is a multiplication of prime pieces, none of which is zero, so the product can't be zero either.</p>
+      <p><b>Not on the left.</b> The mirror rule copies the right side over there, and the only zeros it adds are the trivial ones.</p>
+      <p>That leaves a narrow <b>corridor</b> one unit wide, between the two faint walls. Every remaining zero is trapped inside it. This much is proven.</p>
+      <p>Later it was shown that no zero touches either wall. That one fact was what finally proved the straight-line law from chapter 4.</p>` },
+    { title: 'All in a row', show: 'ptc', cam: [[8, 9.5, 7], [0.2, 0, -21]], plain: `
+      <p>Inside a corridor one unit wide, the zeros could sit anywhere: hugging the left wall, hugging the right, scattered about.</p>
+      <p>They don't. Look at the <b class="g">gold pins</b>. Every one is planted on the white line running exactly down the middle of the corridor.</p>
+      <p>The first is at height 14.13, the next at 21.02, then 25.01, 30.42, 32.94, … Their heights look irregular, with no simple formula. But their sideways position is always the same: dead centre.</p>
+      <p>The heights are wild. The left-right position is perfectly disciplined. That contrast is the mystery.</p>` },
+    { title: 'The hypothesis', show: 'ptc', cam: [[5.5, 5, 6], [0.5, 0.3, -15]], ctl: ['ctl-fly'], plain: `
+      <p>Riemann computed the first few of these zeros by hand, saw them on the centre line, and made a guess:</p>
+      <div class="claim"><b class="g">The Riemann hypothesis:</b> every zero in the corridor sits exactly on the centre line. All of them, forever.</div>
+      <p>He wrote that it seemed "very likely", admitted he couldn't prove it, and moved on. He never came back to it.</p>
+      <p>The mirror from the last chapter makes the centre line special. If a zero ever sat off the line, the mirror would force a twin on the other side at the same height. The hypothesis says that never happens: each zero is its own twin.</p>
+      <p>Press <i>Fly along the line</i> to travel past the first ten.</p>` },
+    { title: 'Checking is not proving', show: 'ptc', cam: TOP, ctl: ['ctl-fly'], plain: `
+      <p>From above you can see the first ten zeros strung along the line. Computers have gone much further: the first twelve trillion or so have been checked, and every one is on the line.</p>
+      <p>Isn't that enough? No, for two reasons.</p>
+      <p>First, there are infinitely many zeros. Twelve trillion is no closer to "all" than ten is.</p>
+      <p>Second, numbers have fooled people before. One pattern about primes held for every case anyone could check, then was proven to fail at a number with over 300 digits. Another survived every test for almost a century before it was disproved in 1985.</p>
+      <p>Only a <b>proof</b>, an argument showing why it must be so, can settle it. That is what has been missing since 1859.</p>` },
+  ] },
+  { title: 'Walking along the line', subs: [
+    { title: 'Recording the walk', stage: 'B', cam: WALK_SIDE, ctl: ['ctl-walk'], walk: { sigma: 0.5, play: true }, plain: `
+      <p>Here is a different way to see the same thing. Forget the landscape and go for a walk.</p>
+      <p>Start at the bottom of the centre line and walk straight up it. At every step, ask the machine for its answer and write it down.</p>
+      <p>Each answer is a two-part number, so it is a point on a flat sheet: the round <b style="color:#9fb4ff">disc</b>. The <b style="color:#ff7a90">pink needle</b> points from the centre of the disc to the current answer.</p>
+      <p>As you walk, the disc slides to the right and the needle swings around. The trail it leaves is the wiggly curve: a complete record of the walk.</p>
+      <p>The second slider moves you along the walk by hand.</p>` },
+    { title: 'Hitting zero', stage: 'B', cam: WALK_AXIS, ctl: ['ctl-walk'], walk: { sigma: 0.5, play: true }, plain: `
+      <p>You are now looking straight down the walk, from its start towards its end.</p>
+      <p>The centre of the disc means "the answer is zero". So a zero of the machine is a moment when the needle shrinks to nothing and the curve passes through the centre.</p>
+      <p>From this angle the whole record is squashed flat, and you can see it: loop after loop, all different sizes, and <b>every single one threads through the same centre point</b>.</p>
+      <p>That is ten zeros in this stretch of the walk, at the <b class="g">gold</b> marks. Hitting a single point again and again is not something a wandering curve does by accident.</p>` },
+    { title: 'Stepping off the line', stage: 'B', cam: WALK_SIDE, ctl: ['ctl-walk'], walk: { sigma: 0.62, play: true }, plain: `
+      <p>Now take the same walk, but a little to the right of the centre line. The top slider has been moved to do that.</p>
+      <p>The curve looks similar, but it has peeled away from the white axis. Where it used to hit zero, it now swerves past. The box below shows how close it gets.</p>
+      <p><b>Drag the top slider</b> and watch. Anywhere other than exactly ½, the hits turn into near-misses. Slide it back to ½ and they snap back onto the axis.</p>
+      <p>The hypothesis says this is the rule everywhere, no matter how high you walk: on the centre line the curve keeps hitting zero, and one hair's breadth off it, it never does.</p>` },
+    { title: 'The rhythm of the zeros', stage: 'B', cam: [[0, 15, 34], [0, 0, 0]], ctl: ['ctl-walk'], walk: { sigma: 0.5, play: false, t: 0 }, plain: `
+      <p>Look at how the <b class="g">gold</b> marks are spaced along the walk.</p>
+      <p>They get gradually more crowded as you go higher. That part is understood: we can predict how many zeros there are below any height with great accuracy.</p>
+      <p>What we can't predict is exactly where each one falls. The gaps look random, but it is a particular kind of randomness. The zeros seem to push each other apart: they rarely sit very close together.</p>
+      <p>In the 1970s it was noticed that this spacing pattern matches, with startling precision, the pattern of energy levels in heavy atomic nuclei. Nobody knows why number theory and nuclear physics should share a pattern. Many suspect the explanation, if found, would prove the hypothesis.</p>` },
+  ] },
+  { title: 'The music of the primes', subs: [
+    { title: 'Adding the first notes', stage: 'C', cam: PRIMES_CAM, ctl: ['ctl-primes'], zeros: 1, plain: `
+      <p>Back to the prime staircase from chapter 4 and its straight ramp. Riemann found something remarkable: each zero of the zeta function gives a <b>wave</b>. The waves are laid out on the floor, one per zero.</p>
+      <p>The first zero's wave has now been added to the ramp, and the <b class="g">gold line</b> has started to wobble. It is already leaning towards the first few steps.</p>
+      <p><b>Drag the slider slowly</b> from 1 to 10. Each new wave is a finer ripple, and with each one the gold line finds the staircase a little better.</p>
+      <p>Think of a chord in music. Each zero is one pure note. The height of the zero up the corridor sets the note's pitch: higher zeros give faster ripples.</p>` },
+    { title: 'The whole chord', stage: 'C', cam: PRIMES_CAM, ctl: ['ctl-primes'], zeros: 100, plain: `
+      <p>Here are the first hundred zeros all playing at once.</p>
+      <p>The smooth ramp has turned into the staircase. It climbs sharply at every prime and runs flat in between. It even catches the small extra steps.</p>
+      <p>Nothing about primes was put in. The gold line was built only from the positions of the zeros. With all infinitely many zeros it would match the staircase <b>exactly</b>.</p>
+      <p>So the zeros and the primes are two descriptions of the same thing. The zeros are the notes; the primes are the music. Knowing one is knowing the other.</p>
+      <p>Press <i>Reset</i> then <i>Add zeros one by one</i> to watch it build.</p>` },
+    { title: 'How loud is each note?', stage: 'C', cam: [[-5, 8, 28], [0.5, 3.6, -2]], ctl: ['ctl-rogue'], zeros: 30, rogue: true, plain: `
+      <p>Here is why the centre line matters so much.</p>
+      <p>A zero's height sets the pitch of its note. Its <b>left-right position</b> in the corridor sets how <b>loud</b> the note is, and how quickly it gets louder as numbers grow.</p>
+      <p>The <b class="g">gold wave</b> at the front is the first zero's note, sitting on the centre line where it really is. The <b style="color:#ff7a90">red wave</b> is the same note if that zero were off to the right instead. <b>Drag the slider</b> to move it.</p>
+      <p>Off the line, the note swells and drowns out everything else. The staircase would lurch far from its ramp: huge unexpected clumps of primes, then huge deserts.</p>
+      <p>If the hypothesis is true, every note is as quiet as the mirror allows, and the primes are spread <b>as evenly as they possibly can be</b>.</p>` },
+  ] },
+  { title: 'Where things stand', subs: [
+    { title: 'What is known', show: 'ptc', cam: [[13, 10, 6], [0, 0, -20]], plain: `
+      <ul>
+        <li><b>1859</b> Riemann states the guess in his only paper on numbers, eight pages long.</li>
+        <li><b>1896</b> No zero touches the corridor walls. This proves the law about how primes thin out.</li>
+        <li><b>1900</b> Hilbert puts it on his list of the most important problems for the new century.</li>
+        <li><b>1914</b> Hardy proves that infinitely many zeros are on the line.</li>
+        <li><b>1942 onwards</b> A definite fraction of all the zeros are on the line: first "some", then a third, now a little over 40%.</li>
+        <li><b>2021</b> Every zero up to a height of three trillion checked by computer. All on the line.</li>
+      </ul>
+      <p>Infinitely many, and over 40%, but still not <i>all</i>. That last step has resisted everyone.</p>` },
+    { title: 'What a proof would give us', show: 'ptc', cam: [A_ALL, A_TGT], plain: `
+      <p>A proof would not just tick a box. A great deal already depends on it.</p>
+      <ul>
+        <li><b>The best possible prime estimates.</b> We would know, with a tight guarantee, how many primes there are below any number.</li>
+        <li><b>Short gaps.</b> We would know primes can never be too far apart: there is always another one within a known distance.</li>
+        <li><b>Hundreds of theorems at once.</b> Many published results begin "assuming the Riemann hypothesis…". They would all become true on the same day.</li>
+        <li><b>A $1,000,000 prize</b>, one of seven offered in 2000. Only one of the seven has been claimed.</li>
+      </ul>
+      <p>One thing it would <b>not</b> do, despite what films suggest, is break internet encryption. Knowing the primes are well-behaved doesn't make large numbers easier to split into their prime pieces.</p>` },
+    { title: 'Why it is so hard', show: 'ptc', cam: [[-11, 9, 9], [0.5, 0, -19]], plain: `
+      <p>Why has nobody managed it in more than 160 years?</p>
+      <p>The trouble is the two faces of the machine. The primes are about <b>multiplying</b>. The zeros come from extending an <b>addition</b>. The link between them is exact, but it passes through that stiff, forced extension from chapter 6, and nobody has found a way to carry enough information across.</p>
+      <p>The most hopeful idea is the one from chapter 9: the zeros behave like the natural notes of some vibrating object, as a drum has its own set of tones. If someone could find that object, the hypothesis would follow almost at once. No one has.</p>
+      <p>So the picture in front of you is the state of the art: a row of holes, perfectly in line as far as anyone has ever looked, and no one who can say why.</p>
+      <p>The surface is yours to explore: drag to turn it, scroll to zoom.</p>` },
+  ] },
+];
+
+// flatten into a single list of steps
+const steps = [];
+chapters.forEach((ch, ci) => ch.subs.forEach((sub, si) => steps.push({ ...sub, ci, si, chapter: ch })));
+
+let step = 0, clipAnim = null;
+function setClip(x) { clipPlane.constant = -x; }
+function startReveal() { clipAnim = { start: performance.now() + 500, dur: 4200 }; setClip(1); }
+
+function renderText() {
+  const st = steps[step], ch = st.chapter;
+  const first = steps.findIndex((s) => s.ci === st.ci);
+  const pills = ch.subs.map((s, k) =>
+    `<button class="${k === st.si ? 'on' : ''}" data-step="${first + k}" title="${s.title}">${st.ci + 1}.${k + 1}</button>`).join('');
+  $('text').innerHTML =
+    `<div class="kicker">Chapter ${st.ci + 1} of ${chapters.length} · ${ch.title}</div>` +
+    `<div class="pills">${pills}</div><h1>${st.title}</h1>` + st.plain;
+  $('text').scrollTop = 0;
+}
+$('text').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-step]');
+  if (b) setStep(parseInt(b.dataset.step, 10));
+});
+
+function setStep(i, instant) {
+  step = Math.max(0, Math.min(steps.length - 1, i));
+  const st = steps[step], stage = st.stage || 'A', show = st.show || '';
+  renderText();
+  document.querySelectorAll('.ctl').forEach((el) => el.classList.toggle('on', (st.ctl || []).includes(el.id)));
+  [...$('dots').children].forEach((d, k) => d.classList.toggle('on', k === st.ci));
+  $('prev').disabled = step === 0;
+  $('next').disabled = step === steps.length - 1;
+  stageA.visible = stage === 'A'; stageB.visible = stage === 'B'; stageC.visible = stage === 'C';
+  stageD.visible = stage === 'D'; stageE.visible = stage === 'E'; stageF.visible = stage === 'F';
+  stageG.visible = stage === 'G'; stageH.visible = stage === 'H';
+  stageP.visible = stage === 'P'; stageQ.visible = stage === 'Q';
+  poleLabel.visible = show.includes('p');
+  trivial.visible = show.includes('t');
+  critical.visible = show.includes('c');
+  clipAnim = null;
+  if (st.clip === 'edge') setClip(1);
+  else if (st.clip === 'reveal' && !instant) startReveal();
+  else setClip(RE0 - 0.1);
+  addPlaying = false; $('btn-add').textContent = 'Add zeros one by one';
+  if (stage === 'B') {
+    const w = st.walk || {}, sg = w.sigma ?? 0.5;
+    if (sg !== walkSigma) { walkSigma = sg; $('sig').value = sg; rebuildWalkCurve(); }
+    walkPlaying = w.play ?? true;
+    $('btn-play').textContent = walkPlaying ? 'Pause' : 'Play';
+    if (w.t !== undefined) { walkT = w.t; $('tt').value = walkT; }
+    updateProbe();
+  }
+  if (stage === 'C') {
+    setZeros(st.zeros ?? 0);
+    approxLine.visible = !st.hideApprox;
+    rogue.visible = !!st.rogue;
+  }
+  if (stage === 'E') setSum(st.s ?? 2);
+  if (stage === 'D') { sieveStep = 0; setGrid(st.grid || 'primes'); }
+  if (stage === 'F') setFactor(st.n ?? 60);
+  if (stage === 'P') setPebbles(...(st.peb || [12, 4]));
+  if (stage === 'Q') setGoldbach(st.gb ?? 28);
+  pin.visible = !!st.pin;
+  if (st.pin) setPin(pinRe, pinIm, st.pin);
+  if (instant) { camera.position.set(...st.cam[0]); controls.target.set(...st.cam[1]); tween = null; }
+  else flyTo(st.cam[0], st.cam[1]);
+  history.replaceState(null, '', '#' + (st.ci + 1) + '.' + (st.si + 1));
+}
+
+// ---------------------------------------------------------------- UI wiring
+chapters.forEach((ch, k) => {
+  const s = document.createElement('span');
+  s.title = 'Chapter ' + (k + 1) + ': ' + ch.title;
+  s.onclick = () => setStep(steps.findIndex((x) => x.ci === k));
+  $('dots').appendChild(s);
+});
+$('prev').onclick = () => setStep(step - 1);
+$('next').onclick = () => setStep(step + 1);
+addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'INPUT') return;
+  if (e.key === 'ArrowRight') setStep(step + 1);
+  if (e.key === 'ArrowLeft') setStep(step - 1);
+});
+$('btn-reveal').onclick = startReveal;
+$('btn-fly').onclick = () => {
+  camera.position.set(3.6, 3.6, 8); controls.target.set(0.5, 0.3, -8);
+  flyTo([3.6, 3.6, -34], [0.5, 0.3, -50], 16, true);
+};
+$('btn-top').onclick = () => flyTo([0.5, 62, -24.4], [0.5, 0, -24.5]);
+$('sig').oninput = (e) => { walkSigma = parseFloat(e.target.value); rebuildWalkCurve(); };
+$('tt').oninput = (e) => { walkT = parseFloat(e.target.value); walkPlaying = false; $('btn-play').textContent = 'Play'; updateProbe(); };
+$('btn-play').onclick = () => { walkPlaying = !walkPlaying; $('btn-play').textContent = walkPlaying ? 'Pause' : 'Play'; };
+$('btn-axis').onclick = () => flyTo([xOfT(0) - 22, 0, 0], [xOfT(TB), 0, 0]);
+$('btn-side').onclick = () => flyTo([0, 7, 37], [0, 0, 0]);
+$('btn-half').onclick = () => { walkSigma = 0.5; $('sig').value = 0.5; rebuildWalkCurve(); };
+$('nz').oninput = (e) => { addPlaying = false; $('btn-add').textContent = 'Add zeros one by one'; setZeros(parseInt(e.target.value, 10)); };
+$('btn-add').onclick = () => {
+  addPlaying = !addPlaying;
+  if (addPlaying && nZeros >= 100) setZeros(0);
+  $('btn-add').textContent = addPlaying ? 'Pause' : 'Add zeros one by one';
+};
+$('btn-zero').onclick = () => { addPlaying = false; $('btn-add').textContent = 'Add zeros one by one'; setZeros(0); };
+
+// ---------------------------------------------------------------- main loop
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.1, (now - last) / 1000);
+  last = now;
+  if (tween) {
+    let u = Math.min(1, (now - tween.start) / tween.dur);
+    const e = tween.linear ? u : (u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2);
+    camera.position.lerpVectors(tween.p0, tween.p1, e);
+    controls.target.lerpVectors(tween.t0, tween.t1, e);
+    if (u === 1) tween = null;
+  }
+  if (clipAnim) {
+    const u = Math.max(0, Math.min(1, (now - clipAnim.start) / clipAnim.dur));
+    const e = u * u * (3 - 2 * u);
+    setClip(1 + (RE0 - 0.1 - 1) * e);
+    if (u === 1) clipAnim = null;
+  }
+  if (stageB.visible && walkPlaying) {
+    walkT += dt * 2.2;
+    if (walkT > TB) walkT = 0;
+    $('tt').value = walkT;
+    updateProbe();
+  }
+  if (stageC.visible && addPlaying) {
+    addClock += dt;
+    const every = nZeros < 10 ? 0.45 : 0.09;
+    if (addClock > every) {
+      addClock = 0;
+      if (nZeros < 100) setZeros(nZeros + 1);
+      else { addPlaying = false; $('btn-add').textContent = 'Add zeros one by one'; }
+    }
+  }
+  controls.update();
+  renderer.render(scene, camera);
+  labelRenderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+
+// let the "computing" message paint before the heavy lifting
+setTimeout(() => {
+  buildLandscape();
+  buildPin();
+  buildWalk();
+  buildPrimes();
+  buildRogue();
+  buildGrid();
+  buildSum();
+  buildSpiral();
+  buildThin();
+  resize();
+  const [c, sub] = location.hash.slice(1).split('.').map((v) => parseInt(v, 10));   // e.g. #6 or #6.3
+  const at = steps.findIndex((x) => x.ci === c - 1 && x.si === (isNaN(sub) ? 0 : sub - 1));
+  setStep(at < 0 ? 0 : at, true);
+  $('loading').remove();
+  window.__ready = true;
+  requestAnimationFrame(frame);
+}, 30);
+</script>
+</body>
+</html>
