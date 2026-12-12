@@ -41,7 +41,7 @@
   .readout { font-family: ui-monospace, Menlo, monospace; font-size:12.5px; background:#0d1428; border-radius:7px;
     padding:8px 10px; margin-top:10px; white-space:pre; color:#cfd8f2; }
   #nav { display:flex; align-items:center; gap:10px; padding:12px 24px 16px; border-top:1px solid var(--line); }
-  #dots { flex:1; display:flex; gap:5px; justify-content:center; }
+  #dots { flex:1; display:flex; gap:4px; justify-content:center; }
   #dots span { width:9px; height:9px; border-radius:50%; background:#34437a; cursor:pointer; }
   #dots span.on { background:var(--gold); }
   #stage { flex:1; position:relative; min-width:0; }
@@ -95,6 +95,10 @@
         <label>Every row length, tested: <span><b style="color:#4fd18b">green</b> fits, <b style="color:#ff7a90">red</b> leaves some over</span></label>
         <div class="chips" id="peb-chips"></div>
         <div class="readout" id="peb-out"></div>
+      </div>
+      <div class="ctl" id="ctl-perfect">
+        <label>Number <b id="pf-val">6</b></label>
+        <input type="range" id="pf-n" min="2" max="30" step="1" value="6">
       </div>
       <div class="ctl" id="ctl-goldbach">
         <label>Even number <b id="gb-val">28</b></label>
@@ -643,6 +647,60 @@ function setPin(re, im, mode) {
 $('pt-re').oninput = (e) => setPin(parseFloat(e.target.value), pinIm, pinMode);
 $('pt-im').oninput = (e) => setPin(pinRe, parseFloat(e.target.value), pinMode);
 
+// ================================================================ STAGE I: the Ishango bone (notches in groups of 11, 13, 17, 19)
+const stageI = new THREE.Group();
+scene.add(stageI);
+function buildBone() {
+  const groups = [11, 13, 17, 19], STEP = 0.27, GAP = 1.0;
+  const total = groups.reduce((a, b) => a + b, 0) * STEP + (groups.length - 1) * GAP;
+  const bone = new THREE.Mesh(new THREE.CapsuleGeometry(0.85, total + 1.5, 12, 32),
+    new THREE.MeshStandardMaterial({ color: 0x8a6a4a, roughness: 0.85 }));
+  bone.rotation.z = Math.PI / 2;
+  stageI.add(bone);
+  const notchGeo = new THREE.BoxGeometry(0.09, 0.1, 1.0);
+  const notchMat = new THREE.MeshStandardMaterial({ color: 0x2a1c10, roughness: 1 });
+  let x = -total / 2;
+  for (const g of groups) {
+    const start = x;
+    for (let k = 0; k < g; k++, x += STEP) {
+      const n = new THREE.Mesh(notchGeo, notchMat);
+      n.position.set(x, 0.84, 0);
+      stageI.add(n);
+    }
+    stageI.add(label(String(g), 'gold huge', (start + x - STEP) / 2, 2.0, 0));
+    stageI.add(label(g + ' notches', 'dim', (start + x - STEP) / 2, 1.35, 0));
+    x += GAP;
+  }
+}
+
+// ================================================================ STAGE R: do a number's smaller divisors add up to it?
+const stageR = new THREE.Group();
+scene.add(stageR);
+const RN = pebbleMat(0x7fa8ff), RD = pebbleMat(0xffd166);
+function setPerfect(n) {
+  stageR.clear();
+  const divs = [];
+  for (let d = 1; d < n; d++) if (n % d === 0) divs.push(d);
+  const sum = divs.reduce((a, b) => a + b, 0), U = 0.6, span = Math.max(n, sum) * U, x0 = -span / 2;
+  stageR.scale.setScalar(Math.min(1.6, 24 / (span + 4)));
+  const top = new THREE.Mesh(barGeo, RN);
+  top.scale.x = n * U; top.position.set(x0 + (n * U) / 2, 1, 0);
+  stageR.add(top, label('the number: ' + n, 'big', x0 + (n * U) / 2, 1.95, 0));
+  let x = x0;
+  for (const d of divs) {
+    const b = new THREE.Mesh(barGeo, RD);
+    b.scale.x = d * U - 0.08; b.position.set(x + (d * U) / 2, -0.4, 0);
+    stageR.add(b, label(String(d), 'gold', x + (d * U) / 2, -1.2, 0));
+    x += d * U;
+  }
+  const verdict = sum === n ? 'the pieces add up exactly: ' + n + ' is PERFECT'
+    : divs.length === 1 ? 'only 1 divides it: ' + n + ' is prime'
+    : sum < n ? 'the pieces add up to ' + sum + ': too little' : 'the pieces add up to ' + sum + ': too much';
+  stageR.add(label(verdict, sum === n ? 'green' : 'big', 0, -2.4, 0));
+  $('pf-n').value = n; $('pf-val').textContent = n;
+}
+$('pf-n').oninput = (e) => setPerfect(parseInt(e.target.value, 10));
+
 // ================================================================ STAGE F: splitting a number into its prime pieces
 const stageF = new THREE.Group();
 scene.add(stageF);
@@ -803,7 +861,7 @@ $('beta').oninput = (e) => setRogue(parseFloat(e.target.value));
 
 // ================================================================ chapters and sub-chapters
 // Each sub-chapter: plain = the text shown in the side panel.
-// stage: A landscape, B walk, C staircase, D number grid, E addition, F factors, G spiral, H thinning bars, P pebbles, Q sums of two primes. show: p = pole label, t = trivial zeros, c = critical strip.
+// stage: A landscape, B walk, C staircase, D number grid, E addition, F factors, G spiral, H thinning bars, P pebbles, Q sums of two primes, I Ishango bone, R perfect numbers. show: p = pole label, t = trivial zeros, c = critical strip.
 const A_ALL = [15, 13, 15], A_TGT = [0, 0, -17];
 const TOP = [[0.5, 62, -24.4], [0.5, 0, -24.5]];
 const WALK_SIDE = [[0, 7, 37], [0, 0, 0]], WALK_AXIS = [[xOfT(0) - 22, 0, 0], [xOfT(TB), 0, 0]];
@@ -847,6 +905,49 @@ const chapters = [
       <p>The same trick works on any list, however long. <b>No list of primes can ever be complete.</b></p>
       <p>People still hunt for record primes. The largest one found by 2024 has over 41 million digits.</p>` },
   ] },
+  { title: 'Primes in the ancient world', subs: [
+    { title: 'Notches on a bone', stage: 'I', cam: [[2, 5, 34], [0, 0.6, 0]], plain: `
+      <p>How long have people known about primes? Possibly for a very long time.</p>
+      <p>In 1950 a small bone was dug up at Ishango, near the source of the Nile in central Africa. It is about <b>20,000 years old</b>, and it is covered in notches cut in deliberate groups.</p>
+      <p>One row of groups reads <b class="g">11, 13, 17, 19</b>. Those are exactly the prime numbers between 10 and 20.</p>
+      <p>Was that on purpose? Nobody knows. It may be a coincidence, a calendar, or a tally of something long forgotten. Most historians are cautious, because knowing about primes normally requires knowing about division first.</p>
+      <p>But it is a tantalising object: perhaps the oldest hint that someone noticed these numbers were different.</p>` },
+    { title: 'Egypt and Babylon', stage: 'F', cam: [[0, 2, 24], [0, -0.3, 0]], ctl: ['ctl-factor'], n: 60, plain: `
+      <p>The first great civilisations did not write about primes directly, but their arithmetic shows they felt the difference.</p>
+      <p>The <b>Babylonians</b>, nearly 4,000 years ago, counted in sixties. That is why we still have 60 minutes in an hour. They chose 60 because it splits so many ways: into halves, thirds, quarters, fifths, sixths, tenths. The picture shows why: 60 is built from the small primes 2, 3 and 5.</p>
+      <p>Their tables for dividing simply skip awkward numbers such as 7, 11 and 13. Those are primes that don't go into 60, and a scribe would note that such a number "does not divide".</p>
+      <p>The <b>Egyptians</b> wrote fractions as sums of pieces like ½ and ⅓. A papyrus from about 1550 BC has a long table for doing this, and it handles prime numbers differently from the rest.</p>
+      <p>Neither had a word for "prime". But both had run into them.</p>` },
+    { title: 'Numbers as shapes', stage: 'P', cam: [[0, 0.5, 30], [0, 0.5, 0]], ctl: ['ctl-pebbles'], peb: [13, 4], plain: `
+      <p>The idea of a prime was first made clear in <b>ancient Greece</b>, around 500 BC, by the followers of Pythagoras.</p>
+      <p>They did arithmetic by laying out pebbles on the ground. Our word "calculate" comes from <i>calculus</i>, the Latin for a small stone.</p>
+      <p>To them a number was a <b>shape</b>. Some numbers of pebbles make squares (4, 9, 16). Some make triangles (3, 6, 10). Most make rectangles.</p>
+      <p>And some make nothing but a single line. The Greeks called these <b>linear</b> numbers, or "first" numbers, because all the others are built from them. "First" in Latin is <i>primus</i>, which is where the word <b>prime</b> comes from.</p>
+      <p>So the rectangle test from chapter 1 is no modern teaching trick. It is how primes were discovered. Try 13 here: every arrangement leaves pebbles over.</p>` },
+    { title: 'Perfect numbers', stage: 'R', cam: [[0, 0.5, 30], [0, 0, 0]], ctl: ['ctl-perfect'], pf: 6, plain: `
+      <p>The Greeks were fascinated by a rare kind of number they called <b>perfect</b>.</p>
+      <p>Take a number and find everything smaller that divides into it. For 6 that is 1, 2 and 3. Add them up: 1 + 2 + 3 = 6. The pieces rebuild the number exactly.</p>
+      <p><b>Drag the slider.</b> The <b style="color:#7fa8ff">blue bar</b> is the number and the <b class="g">gold bars</b> are its smaller divisors laid end to end. Almost always they fall short or overshoot. Only at 6 and 28 do they match.</p>
+      <p>The ancient world knew just four perfect numbers: 6, 28, 496 and 8,128.</p>
+      <p>Here is the link to primes. Euclid found a recipe: every time a certain kind of prime turns up, it produces a perfect number. The four above come from the primes 3, 7, 31 and 127.</p>
+      <p>That recipe is still in use. The record-breaking giant primes found today are of exactly this kind, and each one gives a new perfect number.</p>` },
+    { title: 'Euclid writes it down', stage: 'D', cam: [[6, -2, 24], [0, 0, 0]], plain: `
+      <p>Around 300 BC, in the new city of Alexandria in Egypt, a teacher named <b>Euclid</b> gathered up Greek mathematics into thirteen books called the <i>Elements</i>.</p>
+      <p>It became the most successful textbook ever written, studied for more than two thousand years.</p>
+      <p>Three of its books are about whole numbers, and in them Euclid did something new. He didn't just state facts about primes. He <b>proved</b> them, with arguments nobody could doubt:</p>
+      <ul>
+        <li>Every number is either prime or can be divided by a prime.</li>
+        <li>If a prime divides a product of two numbers, it must divide one of them. This is the key to each number having only one recipe of primes.</li>
+        <li>The primes never run out. That is the pebble argument from chapter 1.</li>
+      </ul>
+      <p>Everything in chapter 1 of this tour was known to Euclid. Nothing in it has ever needed correcting.</p>` },
+    { title: 'The librarian and his sieve', stage: 'D', grid: 'sieve', cam: [[-5, 2, 25], [0, 0, 0]], ctl: ['ctl-sieve'], plain: `
+      <p>A generation later, the head of the great <b>Library of Alexandria</b> was a man named Eratosthenes.</p>
+      <p>He is famous for measuring the size of the Earth, using nothing but shadows and the distance between two towns. He got remarkably close.</p>
+      <p>He also invented the <b>sieve</b>: the method of crossing out the 2 times table, the 3 times table and so on, until only primes are left. Press <b>"Next step"</b> to run it again here, the way he would have done on a board covered in wax.</p>
+      <p>It was the first systematic way to make a list of primes, and it is still the method computers use for the job.</p>
+      <p>After the Greeks, the study of primes went quiet for a very long time. The next big discoveries did not come until the 1600s and 1700s, and they led to everything in the rest of this tour.</p>` },
+  ] },
   { title: 'Patterns and surprises', subs: [
     { title: 'Gaps and twins', stage: 'D', grid: 'twins', cam: [[6, 3, 24], [0, 0, 0]], plain: `
       <p>Look at where the primes fall. There is no steady rhythm.</p>
@@ -865,7 +966,7 @@ const chapters = [
       <p>Each bar shows what share of the numbers are prime, up to a given size. Below 10, four numbers out of ten are prime. Below 100 it is a quarter. Below a million, about one in thirteen. Below a billion, about one in twenty.</p>
       <p>This makes sense if you think of the sieve. The bigger a number is, the more smaller primes there are that might divide it, so the harder it is to survive.</p>
       <p>But look at how gently the bars shrink. They never reach zero, and the decline follows a smooth, predictable curve.</p>
-      <p>So primes have two faces. One by one they look unpredictable. In bulk they obey a law. Chapter 4 looks at that law closely.</p>` },
+      <p>So primes have two faces. One by one they look unpredictable. In bulk they obey a law. Chapter 5 looks at that law closely.</p>` },
   ] },
   { title: 'Primes at work', subs: [
     { title: 'Secret codes', stage: 'F', cam: [[0, 2, 22], [0, -0.3, 0]], ctl: ['ctl-factor'], n: 323, plain: `
@@ -893,7 +994,7 @@ const chapters = [
       <p>Walk along the number line from left to right. Each time you reach a prime, <b>step up</b>. The result is the <b class="c">blue staircase</b>. The primes themselves are marked along the bottom.</p>
       <p>The steps come at irregular places, because the primes do. A cluster of primes makes a steep stretch; a gap makes a long flat tread.</p>
       <p>The staircase is a complete record of the primes: if you know its exact shape, you know every prime.</p>
-      <p>The faint waves lying on the floor behind it will matter later, in chapter 10.</p>` },
+      <p>The faint waves lying on the floor behind it will matter later, in chapter 11.</p>` },
     { title: 'The first guess: a straight line', stage: 'C', cam: PRIMES_CAM, zeros: 0, plain: `
       <p>Stand back and the staircase looks almost like a straight ramp. The <b class="g">gold line</b> is that ramp.</p>
       <p>This is a real law of nature for numbers, guessed by Gauss as a teenager and proven a century later: <b>on average, the primes thin out in a completely predictable way.</b></p>
@@ -958,7 +1059,7 @@ const chapters = [
       <p>This is the first hole, close up. The surface funnels down and touches the floor at a single point.</p>
       <p>A <b>zero</b> is an input where the machine's answer is exactly 0. Not small: zero.</p>
       <p>Why would anyone care about those points in particular? Remember that the machine is secretly a multiplication over all the primes. The places where a product collapses to nothing tell you a great deal about its ingredients, in the same way that the notes a bell can ring tell you its shape.</p>
-      <p>As you will see in chapter 10, the list of zeros turns out to contain complete information about where every prime is.</p>` },
+      <p>As you will see in chapter 11, the list of zeros turns out to contain complete information about where every prime is.</p>` },
     { title: 'The easy family', show: 'pt', cam: [[-3.2, 4.2, 8.5], [-2.6, 0.3, -1.5]], plain: `
       <p>There are two kinds of zero. The first kind is easy.</p>
       <p>Out on the left, along the line of ordinary numbers, the machine answers zero at −2, at −4, at −6, at −8 and so on forever, evenly spaced. The <b class="c">blue markers</b> show the first two.</p>
@@ -977,7 +1078,7 @@ const chapters = [
       <p><b>Not on the right.</b> There the machine is a multiplication of prime pieces, none of which is zero, so the product can't be zero either.</p>
       <p><b>Not on the left.</b> The mirror rule copies the right side over there, and the only zeros it adds are the trivial ones.</p>
       <p>That leaves a narrow <b>corridor</b> one unit wide, between the two faint walls. Every remaining zero is trapped inside it. This much is proven.</p>
-      <p>Later it was shown that no zero touches either wall. That one fact was what finally proved the straight-line law from chapter 4.</p>` },
+      <p>Later it was shown that no zero touches either wall. That one fact was what finally proved the straight-line law from chapter 5.</p>` },
     { title: 'All in a row', show: 'ptc', cam: [[8, 9.5, 7], [0.2, 0, -21]], plain: `
       <p>Inside a corridor one unit wide, the zeros could sit anywhere: hugging the left wall, hugging the right, scattered about.</p>
       <p>They don't. Look at the <b class="g">gold pins</b>. Every one is planted on the white line running exactly down the middle of the corridor.</p>
@@ -1021,7 +1122,7 @@ const chapters = [
   ] },
   { title: 'The music of the primes', subs: [
     { title: 'Adding the first notes', stage: 'C', cam: PRIMES_CAM, ctl: ['ctl-primes'], zeros: 1, plain: `
-      <p>Back to the prime staircase from chapter 4 and its straight ramp. Riemann found something remarkable: each zero of the zeta function gives a <b>wave</b>. The waves are laid out on the floor, one per zero.</p>
+      <p>Back to the prime staircase from chapter 5 and its straight ramp. Riemann found something remarkable: each zero of the zeta function gives a <b>wave</b>. The waves are laid out on the floor, one per zero.</p>
       <p>The first zero's wave has now been added to the ramp, and the <b class="g">gold line</b> has started to wobble. It is already leaning towards the first few steps.</p>
       <p><b>Drag the slider slowly</b> from 1 to 10. Each new wave is a finer ripple, and with each one the gold line finds the staircase a little better.</p>
       <p>Think of a chord in music. Each zero is one pure note. The height of the zero up the corridor sets the note's pitch: higher zeros give faster ripples.</p>` },
@@ -1060,8 +1161,8 @@ const chapters = [
       <p>One thing it would <b>not</b> do, despite what films suggest, is break internet encryption. Knowing the primes are well-behaved doesn't make large numbers easier to split into their prime pieces.</p>` },
     { title: 'Why it is so hard', show: 'ptc', cam: [[-11, 9, 9], [0.5, 0, -19]], plain: `
       <p>Why has nobody managed it in more than 160 years?</p>
-      <p>The trouble is the two faces of the machine. The primes are about <b>multiplying</b>. The zeros come from extending an <b>addition</b>. The link between them is exact, but it passes through that stiff, forced extension from chapter 6, and nobody has found a way to carry enough information across.</p>
-      <p>The most hopeful idea is the one from chapter 9: the zeros behave like the natural notes of some vibrating object, as a drum has its own set of tones. If someone could find that object, the hypothesis would follow almost at once. No one has.</p>
+      <p>The trouble is the two faces of the machine. The primes are about <b>multiplying</b>. The zeros come from extending an <b>addition</b>. The link between them is exact, but it passes through that stiff, forced extension from chapter 7, and nobody has found a way to carry enough information across.</p>
+      <p>The most hopeful idea is the one from chapter 10: the zeros behave like the natural notes of some vibrating object, as a drum has its own set of tones. If someone could find that object, the hypothesis would follow almost at once. No one has.</p>
       <p>So the picture in front of you is the state of the art: a row of holes, perfectly in line as far as anyone has ever looked, and no one who can say why.</p>
       <p>The surface is yours to explore: drag to turn it, scroll to zoom.</p>` },
   ] },
@@ -1102,6 +1203,7 @@ function setStep(i, instant) {
   stageD.visible = stage === 'D'; stageE.visible = stage === 'E'; stageF.visible = stage === 'F';
   stageG.visible = stage === 'G'; stageH.visible = stage === 'H';
   stageP.visible = stage === 'P'; stageQ.visible = stage === 'Q';
+  stageI.visible = stage === 'I'; stageR.visible = stage === 'R';
   poleLabel.visible = show.includes('p');
   trivial.visible = show.includes('t');
   critical.visible = show.includes('c');
@@ -1128,6 +1230,7 @@ function setStep(i, instant) {
   if (stage === 'F') setFactor(st.n ?? 60);
   if (stage === 'P') setPebbles(...(st.peb || [12, 4]));
   if (stage === 'Q') setGoldbach(st.gb ?? 28);
+  if (stage === 'R') setPerfect(st.pf ?? 6);
   pin.visible = !!st.pin;
   if (st.pin) setPin(pinRe, pinIm, st.pin);
   if (instant) { camera.position.set(...st.cam[0]); controls.target.set(...st.cam[1]); tween = null; }
@@ -1219,6 +1322,7 @@ setTimeout(() => {
   buildSum();
   buildSpiral();
   buildThin();
+  buildBone();
   resize();
   const [c, sub] = location.hash.slice(1).split('.').map((v) => parseInt(v, 10));   // e.g. #6 or #6.3
   const at = steps.findIndex((x) => x.ci === c - 1 && x.si === (isNaN(sub) ? 0 : sub - 1));
